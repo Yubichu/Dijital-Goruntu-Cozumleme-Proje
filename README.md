@@ -1,0 +1,46 @@
+# Mahalle Fırını Ekmek Asistanı
+
+Dijital Görüntü Çözümleme dersi projesi. Fırının rafına / tepsisine bakan sabit bir kameradan:
+
+- ekmekleri sayar,
+- gün boyu **kaç ekmek alındığını** çıkarır,
+- ertesi gün için **üretim önerisi** verir. Amaç ekmek israfını azaltmak.
+
+## Aşamalar
+
+| Notebook | Konu |
+|---|---|
+| `01_on_isleme.ipynb` | Görüntü okuma, renk uzayları, boyutlandırma, bulanıklaştırma |
+| `02_ekmek_sayma.ipynb` | HSV maskesi, morfoloji, kontur ile beyaz somun sayımı |
+| `03_watershed.ipynb` | Birbirine yapışık ekmekleri ayırma (watershed, çizik işaretleri) |
+| `04_zaman_takibi.ipynb` | Saatlik fotoğraflardan raf doluluğu ve satış eğrisi |
+| `05_uretim_onerisi.ipynb` | Ertesi gün için üretim önerisi |
+| `ekmek_asistani.ipynb` | 1-5. aşamaların birleşik hali |
+| `06_tum_ekmekler_klasik.ipynb` | **Bütün ekmek türleri:** boş tepsiden fark, ışık eşleme, renk + doku farkı |
+| `07_egitilmis_model.ipynb` | Karşılaştırma için eğitilmiş model (YOLO11n) |
+| `08_alma_sayaci.ipynb` | **Alma / geri bırakma sayacı** ve arka arkaya dizili raflar için şerit modu |
+
+1-5. aşamalar beyaz somun için parlaklığa dayanıyor. 6-8. aşamalar her türde çalışıyor; bunun için
+kurulumda **boş tepsinin** bir fotoğrafı çekilir.
+
+## Kod
+
+- `klasik_sayim.py`: 6. aşamanın sayım yöntemi (`ekmek_say`, `birim_alan_olc`).
+- `alma_sayaci.py`: 8. aşamanın sayacı (`AlmaSayaci`, `SeritSayaci`). Komut satırından şöyle çalışır:
+  ```
+  python alma_sayaci.py --bos bos_tepsi.jpg --video video.mp4 --baslangic 12 --goster
+  ```
+- `araclar/`: test için yapay sahne, video ve raf üreticileri, değerlendirme yardımcıları, YOLO veri hazırlığı.
+
+## Kurulum
+
+```
+pip install -r requirements.txt
+```
+
+`ultralytics` yalnız 7. aşama için gerekir.
+
+## Not
+
+6-8. aşamaların sonuçları **yapay** görüntü ve videolarda ölçüldü (`araclar/sentetik_veri.py`,
+`video_uret.py`, `raf_uret.py`). Gerçek kamera görüntüleriyle yeniden doğrulanmalı.
