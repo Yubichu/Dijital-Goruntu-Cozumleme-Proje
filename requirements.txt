@@ -2,3 +2,6 @@ opencv-python>=4.8
 numpy>=1.26
 matplotlib>=3.8
 ipykernel>=6.0
+
+# yalnız 07_egitilmis_model.ipynb için (eğitilmiş YOLO modeli):
+# ultralytics>=8.3
