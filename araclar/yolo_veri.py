@@ -1,12 +1,13 @@
 """YOLO eğitim verisini hazırlar (tek sınıf: ekmek).
 
-İki kaynak:
+Üç kaynak:
 1. Sentetik tepsi sahneleri (araclar/sentetik_veri.py), test setinden FARKLI tohumla.
-2. Open Images veri setindeki gerçek ekmek fotoğrafları (Bread, Baguette, Bagel, Croissant,
+2. Sıkışık yığın sahneleri (araclar/yigin_uret.py): gerçek ekmek kesitleriyle 6-45 ekmeklik yığınlar.
+3. Open Images veri setindeki gerçek ekmek fotoğrafları (Bread, Baguette, Bagel, Croissant,
    Pretzel etiketleri; 'grup' kutusu olan fotoğraflar atılır, çünkü orada ekmekler tek tek
    işaretlenmemiştir).
 
-    python -m araclar.yolo_veri HEDEF --sentetik 1500 --oi-klasor /yol/oi
+    python -m araclar.yolo_veri HEDEF --sentetik 1500 --oi-klasor /yol/oi --yigin 2000 --kesit-klasor /yol/kesitler
 
 HEDEF içinde Ultralytics'in beklediği yapı oluşur:
     images/train, images/val, labels/train, labels/val, veri.yaml
@@ -22,6 +23,7 @@ import cv2
 import numpy as np
 
 from araclar.sentetik_veri import sahne_uret, jpeg
+from araclar.yigin_uret import yigin_uret
 
 UZUN_KENAR = 768      # eğitim görüntüleri bu boyuta küçültülür (işlemcide eğitim hızlı olsun)
 
@@ -54,6 +56,19 @@ def _sentetik(is_bilgisi):
     return len(satirlar)
 
 
+def _yigin(is_bilgisi):
+    i, tohum, hedef, bolum, kesit_klasoru = is_bilgisi
+    rng = np.random.default_rng([tohum, i, 1])
+    goruntu, kutular = yigin_uret(rng, kesit_klasoru)
+    h, w = goruntu.shape[:2]
+    ad = f"yigin_{i:05d}"
+    cv2.imwrite(os.path.join(hedef, "images", bolum, ad + ".jpg"), jpeg(goruntu, int(rng.integers(70, 96))))
+    with open(os.path.join(hedef, "labels", bolum, ad + ".txt"), "w") as f:
+        f.write("\n".join(f"0 {(x0 + x1) / 2 / w:.6f} {(y0 + y1) / 2 / h:.6f} {(x1 - x0) / w:.6f} {(y1 - y0) / h:.6f}"
+                          for x0, y0, x1, y1 in kutular))
+    return len(kutular)
+
+
 def _oi(is_bilgisi):
     resim_id, kutular, kaynak, hedef, bolum = is_bilgisi
     g = cv2.imread(os.path.join(kaynak, resim_id + ".jpg"))
@@ -74,7 +89,8 @@ def _oi(is_bilgisi):
     return len(satirlar)
 
 
-def hazirla(hedef, sentetik_egitim=1500, sentetik_dogrulama=150, oi_klasor=None, tohum=7, islemci=4):
+def hazirla(hedef, sentetik_egitim=1500, sentetik_dogrulama=150, oi_klasor=None, tohum=7, islemci=4,
+            yigin=0, kesit_klasoru=None):
     for b in ("train", "val"):
         os.makedirs(os.path.join(hedef, "images", b), exist_ok=True)
         os.makedirs(os.path.join(hedef, "labels", b), exist_ok=True)
@@ -82,6 +98,10 @@ def hazirla(hedef, sentetik_egitim=1500, sentetik_dogrulama=150, oi_klasor=None,
     isler += [(sentetik_egitim + i, tohum, hedef, "val") for i in range(sentetik_dogrulama)]
     with Pool(islemci) as havuz:
         havuz.map(_sentetik, isler, chunksize=4)
+        if yigin:
+            y_isler = [(i, tohum, hedef, "train", kesit_klasoru) for i in range(yigin)]
+            y_isler += [(yigin + i, tohum, hedef, "val", kesit_klasoru) for i in range(yigin // 10)]
+            havuz.map(_yigin, y_isler, chunksize=4)
         if oi_klasor:
             d = json.load(open(os.path.join(oi_klasor, "oi_ekmek.json")))
             oi_isler = [(i, k, os.path.join(oi_klasor, "img"), hedef, "train") for i, k in d["train"].items()]
@@ -98,6 +118,8 @@ if __name__ == "__main__":
     ap.add_argument("--sentetik-val", type=int, default=150)
     ap.add_argument("--oi-klasor", default=None)
     ap.add_argument("--tohum", type=int, default=7)
+    ap.add_argument("--yigin", type=int, default=0)
+    ap.add_argument("--kesit-klasor", default=None)
     a = ap.parse_args()
-    hazirla(a.hedef, a.sentetik, a.sentetik_val, a.oi_klasor, a.tohum)
+    hazirla(a.hedef, a.sentetik, a.sentetik_val, a.oi_klasor, a.tohum, yigin=a.yigin, kesit_klasoru=a.kesit_klasor)
     print("hazır:", a.hedef)
