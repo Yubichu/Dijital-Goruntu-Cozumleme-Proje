@@ -34,35 +34,38 @@ def _kesit_listesi(klasor):
 def _ekmek(rng, kesit_klasoru, aci_siniri=180, secim=None):
     """(renk float32, alfa 0-1) döndürür: %75 gerçek kesit, %25 çizilmiş Türk ekmeği.
     secim verilirse hep aynı ekmek kullanılır (rafta aynı türden bir sıra için):
-    bir kesit numarası (int) ya da bir Türk ekmeği türünün adı (str)."""
+    bir kesit numarası (int) ya da bir Türk ekmeği türünün adı (str).
+    aci_siniri < 90 ise (raf) ekmek önce uzun kenarı yatay olacak şekilde çevrilir."""
     if secim is None:
-        secim = (int(rng.integers(len(_kesit_listesi(kesit_klasoru)))) if rng.random() < 0.75
-                 else list(TURLER)[rng.integers(len(TURLER))])
-    if not isinstance(secim, str):
+        secim = _secim(rng, kesit_klasoru)
+    if isinstance(secim, str):
+        renk, alfa = ekmek_uret(rng, secim)
+    else:
         p = cv2.imread(_kesit_listesi(kesit_klasoru)[secim], cv2.IMREAD_UNCHANGED)
         renk, alfa = p[..., :3].astype(np.float32), p[..., 3].astype(np.float32) / 255
-        if rng.random() < 0.5:
-            renk, alfa = renk[:, ::-1], alfa[:, ::-1]
-        # döndür
-        aci = rng.uniform(-aci_siniri, aci_siniri)
-        h, w = alfa.shape
-        s = int(np.hypot(h, w)) + 2
-        M = cv2.getRotationMatrix2D((w / 2, h / 2), aci, 1.0)
-        M[:, 2] += [(s - w) / 2, (s - h) / 2]
-        renk = cv2.warpAffine(renk, M, (s, s))
-        alfa = cv2.warpAffine(alfa, M, (s, s))
-        ys, xs = np.where(alfa > 0.5)
-        renk, alfa = renk[ys.min():ys.max() + 1, xs.min():xs.max() + 1], alfa[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-    else:
-        renk, alfa = ekmek_uret(rng, secim)
+    if rng.random() < 0.5:
+        renk, alfa = renk[:, ::-1], alfa[:, ::-1]
+    # döndür
+    aci = rng.uniform(-aci_siniri, aci_siniri)
+    if aci_siniri < 90:
+        (_, _), (w_, h_), a_ = cv2.minAreaRect(cv2.findNonZero((alfa > 0.5).astype(np.uint8)))
+        aci += a_ if w_ >= h_ else a_ - 90             # uzun kenar yatay olsun
+    h, w = alfa.shape
+    s = int(np.hypot(h, w)) + 2
+    M = cv2.getRotationMatrix2D((w / 2, h / 2), aci, 1.0)
+    M[:, 2] += [(s - w) / 2, (s - h) / 2]
+    renk = cv2.warpAffine(np.ascontiguousarray(renk), M, (s, s))
+    alfa = cv2.warpAffine(np.ascontiguousarray(alfa), M, (s, s))
+    ys, xs = np.where(alfa > 0.5)
+    renk, alfa = renk[ys.min():ys.max() + 1, xs.min():xs.max() + 1], alfa[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     # renk / parlaklık oynat (ekmek başına)
     renk = renk * rng.uniform(0.8, 1.15) * rng.uniform(0.93, 1.07, 3)
     return np.clip(renk, 0, 255), alfa
 
 
-def _koy(tuval, sahip, alanlar, renk, alfa, y, x):
-    """Ekmeği (y, x) köşesine koymayı dener. Altında kalan her ekmeğin en az %30'u görünür
-    kalmıyorsa koymaz ve False döndürür."""
+def _koy(tuval, sahip, alanlar, renk, alfa, y, x, en_az=0.3):
+    """Ekmeği (y, x) köşesine koymayı dener. Altında kalan her ekmeğin en az 'en_az' kadarı
+    görünür kalmıyorsa koymaz ve False döndürür."""
     eh, ew = alfa.shape
     YUK_, GEN_ = sahip.shape
     y0, x0, y1, x1 = max(0, y), max(0, x), min(YUK_, y + eh), min(GEN_, x + ew)
@@ -72,7 +75,7 @@ def _koy(tuval, sahip, alanlar, renk, alfa, y, x):
     yeni = a > 0.5
     bolge = sahip[y0:y1, x0:x1]
     for k in np.unique(bolge[yeni]):
-        if k > 0 and (sahip == k).sum() - ((bolge == k) & yeni).sum() < 0.3 * alanlar[k - 1]:
+        if k > 0 and (sahip == k).sum() - ((bolge == k) & yeni).sum() < en_az * alanlar[k - 1]:
             return False
     # yumuşak gölge (ekmeğin altına, biraz kayık)
     g = np.zeros(sahip.shape, np.float32)
@@ -119,38 +122,55 @@ def _yigin_diz(rng, kesit_klasoru, tuval, sahip, alanlar, adet):
                 break
 
 
-def _raf_diz(rng, kesit_klasoru, tuval, sahip, alanlar):
-    """Raf katları: her katta 1-3 sıra; önce en arka sıra konur, öndekiler onu kısmen örter."""
+def _raf_diz(rng, kesit_klasoru, tuval, sahip, alanlar, bos, turk=False):
+    """Raf katları: her katta 1-3 sıra; önce en arka sıra konur, öndekiler onu kısmen örter.
+    Gerçek vitrinlerdeki gibi arka sıra çoğu zaman öndekiyle aynı ekmektir, biraz yana kaymıştır,
+    hemen hemen aynı yükseklikte durur ve gölgede kaldığı için biraz daha koyudur. Arka sıradaki
+    bir ekmeğin yalnız %20'si görünüyor olabilir."""
     katlar = int(rng.integers(1, 5))
     kat_yuk = YUK / katlar
     raf_renk = rng.uniform(90, 220, 3)
+    tavan = 0                                      # bir üstteki rafın alt kenarı: ekmek onu geçemez
     for k in range(katlar):
         taban = int((k + 1) * kat_yuk) - int(0.06 * kat_yuk)
         # raf tahtası
-        tuval[taban:taban + max(4, int(0.06 * kat_yuk))] = raf_renk * rng.uniform(0.8, 1.0)
-        boy = kat_yuk * rng.uniform(0.55, 0.85)
+        tahta = raf_renk * rng.uniform(0.8, 1.0)
+        tuval[taban:taban + max(4, int(0.06 * kat_yuk))] = tahta
+        bos[taban:taban + max(4, int(0.06 * kat_yuk))] = tahta
+        boy = kat_yuk * rng.uniform(0.5, 0.8)
         sira = int(rng.integers(1, 4))
+        # bütün kat aynı ekmek
+        kat_secimi = _secim(rng, kesit_klasoru, turk) if (turk or rng.random() < 0.6) else None
         for s in range(sira - 1, -1, -1):          # s=0 en öndeki sıra
-            olcek = 0.9 ** s
-            # vitrinlerde bir sıra çoğu zaman aynı ekmektendir
-            secim = None
-            if rng.random() < 0.6:
-                secim = (int(rng.integers(len(_kesit_listesi(kesit_klasoru)))) if rng.random() < 0.75
-                         else list(TURLER)[rng.integers(len(TURLER))])
-            x = int(rng.uniform(-0.3, 0.2) * boy) + int(s * boy * rng.uniform(0.1, 0.4))
+            olcek = 0.92 ** s
+            secim = kat_secimi or (_secim(rng, kesit_klasoru) if rng.random() < 0.6 else None)
+            if isinstance(kat_secimi, str) and turk and rng.random() < 0.3:
+                secim = _secim(rng, kesit_klasoru, turk)        # Türk ekmeği katında başka bir sıra
+            koyu = rng.uniform(0.7, 0.95) ** s
+            x = int(rng.uniform(-0.3, 0.6) * boy)
             while x < GEN - 0.3 * boy:
-                if rng.random() < 0.15:                      # boş yer
+                if rng.random() < 0.2:                       # boş yer
                     x += int(boy * rng.uniform(0.5, 1.0))
                     continue
                 renk, alfa = _olcekle(*_ekmek(rng, kesit_klasoru, 15, secim), boy * olcek * rng.uniform(0.85, 1.1))
                 eh, ew = alfa.shape
-                y = taban - eh - int(s * 0.18 * boy) + int(rng.uniform(-0.03, 0.03) * boy)
-                _koy(tuval, sahip, alanlar, renk, alfa, y, x)
+                y = taban - eh - int(s * rng.uniform(0.0, 0.12) * boy) + int(rng.uniform(-0.03, 0.03) * boy)
+                y = max(y, tavan + 2)
+                _koy(tuval, sahip, alanlar, renk * koyu, alfa, y, x, en_az=0.2)
                 x += int(ew * rng.uniform(0.7, 1.05))
+        tavan = taban + max(4, int(0.06 * kat_yuk))
 
 
-def cam_yansimasi(rng, goruntu):
-    """Vitrin camı: bulanık, soluk bir yansıma ve birkaç parlak çapraz şerit."""
+def _secim(rng, kesit_klasoru, turk=False):
+    """Rastgele bir ekmek: %75 bir kesit numarası, %25 bir Türk ekmeği türü (turk=True: hep Türk ekmeği)."""
+    if not turk and rng.random() < 0.75:
+        return int(rng.integers(len(_kesit_listesi(kesit_klasoru))))
+    return list(TURLER)[rng.integers(len(TURLER))]
+
+
+def cam_yansimasi(rng):
+    """Vitrin camı: bulanık, soluk bir yansıma ve birkaç parlak çapraz şerit.
+    Döndürür: görüntüye uygulanacak fonksiyon (aynı cam boş rafa da uygulanabilsin diye)."""
     yans, _ = arka_plan(rng)
     yans = cv2.resize(yans, (GEN, YUK)).astype(np.float32)
     for _ in range(int(rng.integers(2, 7))):          # yansıyan pencere / çerçeve gibi dikdörtgenler
@@ -159,18 +179,19 @@ def cam_yansimasi(rng, goruntu):
                       rng.uniform(0, 255, 3).tolist(), -1)
     yans = cv2.GaussianBlur(yans[:, ::-1], (0, 0), rng.uniform(3, 15))
     a = rng.uniform(0.08, 0.35)
-    goruntu = goruntu * (1 - a) + yans * a
     serit = np.zeros((YUK, GEN), np.float32)
     for _ in range(int(rng.integers(0, 4))):
         x = int(rng.integers(-GEN // 2, GEN))
         cv2.line(serit, (x, 0), (x + int(rng.integers(100, 500)), YUK), 1.0, int(rng.integers(10, 80)))
     serit = cv2.GaussianBlur(serit, (0, 0), 15) * rng.uniform(40, 120)
-    return goruntu + serit[..., None]
+    return lambda goruntu: goruntu * (1 - a) + yans * a + serit[..., None]
 
 
-def yigin_uret(rng, kesit_klasoru, adet=None, dizilim=None, cam=None):
+def yigin_uret(rng, kesit_klasoru, adet=None, dizilim=None, cam=None, bos_da=False, turk=False):
     """Döndürür: (goruntu uint8 YUK x GEN, kutular [(x0, y0, x1, y1), ...]).
-    dizilim: "yigin" ya da "raf" (None: rastgele). cam: True/False (None: %40 olasılıkla)."""
+    dizilim: "yigin" ya da "raf" (None: rastgele). cam: True/False (None: %40 olasılıkla).
+    bos_da=True ise üçüncü olarak aynı yerin ekmeksiz (başka ışıkta çekilmiş) fotoğrafını da döndürür
+    (klasik yöntemin denenmesi için). turk=True: rafta yalnız çizilmiş Türk ekmekleri (somun, simit ...)."""
     if dizilim is None:
         dizilim = "raf" if rng.random() < 0.4 else "yigin"
     if cam is None:
@@ -179,8 +200,9 @@ def yigin_uret(rng, kesit_klasoru, adet=None, dizilim=None, cam=None):
     tuval = cv2.resize(zemin, (GEN, YUK)).astype(np.float32)
     sahip = np.zeros((YUK, GEN), np.int32)
     alanlar = []
+    bos = tuval.copy()                       # ekmeksiz hali (raf tahtaları buna da çizilir)
     if dizilim == "raf":
-        _raf_diz(rng, kesit_klasoru, tuval, sahip, alanlar)
+        _raf_diz(rng, kesit_klasoru, tuval, sahip, alanlar, bos, turk)
     else:
         _yigin_diz(rng, kesit_klasoru, tuval, sahip, alanlar, adet or int(rng.integers(6, 46)))
     kutular = []
@@ -189,6 +211,11 @@ def yigin_uret(rng, kesit_klasoru, adet=None, dizilim=None, cam=None):
         if len(xs) > 60:
             kutular.append((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
     if cam:
-        tuval = cam_yansimasi(rng, tuval)
+        camla = cam_yansimasi(rng)
+        tuval, bos = camla(tuval), camla(bos)
     goruntu, _ = isik_boz(rng, np.clip(tuval, 0, 255))
-    return np.clip(goruntu, 0, 255).astype(np.uint8), kutular
+    goruntu = np.clip(goruntu, 0, 255).astype(np.uint8)
+    if not bos_da:
+        return goruntu, kutular
+    bos, _ = isik_boz(rng, np.clip(bos, 0, 255))      # boş fotoğraf başka bir ışıkta çekilmiş
+    return goruntu, kutular, np.clip(bos, 0, 255).astype(np.uint8)

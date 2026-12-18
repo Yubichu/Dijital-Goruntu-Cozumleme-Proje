@@ -59,7 +59,7 @@ def kenar_seridi(h, w):
 # 1-2. Işık eşleme
 # ----------------------------------------------------------------------------------------------
 
-def isik_esle(goruntu, bos, adim=4, tur=4):
+def isik_esle(goruntu, bos, adim=4, tur=4, kenar_bos=True):
     """Boş tepsi fotoğrafını, şimdiki fotoğrafın ışığına getirir.
 
     Her renk kanalı için şu model kurulur (log: logaritma):
@@ -70,6 +70,9 @@ def isik_esle(goruntu, bos, adim=4, tur=4):
 
     Başlangıçta yalnız kenar şeridi kullanılır (orada ekmek olmadığını biliyoruz). Sonra modele
     iyi uyan bütün pikseller (yani ekmek olmayan yerler) eklenip model yeniden kurulur.
+
+    kenar_bos=False (raf, vitrin: kenarda da ekmek olabilir): bütün piksellerden başlanır ve her
+    turda modele en iyi uyan %30'luk kısım (arka plan olması en olası yerler) tutulur.
     """
     g = goruntu.astype(np.float32) + 1          # log(0) olmasın diye +1
     b = bos.astype(np.float32) + 1
@@ -84,8 +87,11 @@ def isik_esle(goruntu, bos, adim=4, tur=4):
     ort_b = log_b.mean(axis=0)
 
     secili = kenar_seridi(h, w)[::adim, ::adim].ravel()
+    if not kenar_bos:
+        secili = np.ones_like(secili)
+        tur += 2
     katsayilar = []
-    for _ in range(tur):
+    for t in range(tur):
         katsayilar = []
         hata = np.zeros((len(x), 3), np.float32)
         for c in range(3):
@@ -99,7 +105,11 @@ def isik_esle(goruntu, bos, adim=4, tur=4):
                 k = np.append(k6, 1.0)
             hata[:, c] = log_g[:, c] - A @ k
             katsayilar.append(k)
-        secili = np.abs(hata).max(axis=1) < 0.10    # modelle %10'dan az farklı: arka plan
+        sapma = np.abs(hata).max(axis=1)
+        if kenar_bos or t == tur - 2:
+            secili = sapma < 0.10                    # modelle %10'dan az farklı: arka plan
+        else:
+            secili = sapma < np.percentile(sapma, 30)
 
     tx = np.mgrid[0:h, 0:w][1] / w * 2 - 1
     ty = np.mgrid[0:h, 0:w][0] / h * 2 - 1
@@ -167,12 +177,16 @@ def _doldur(maske):
     return temiz
 
 
-def ekmek_maskesi(goruntu, bos_eslenmis):
-    """Ekmek olan yerler 255, olmayan yerler 0. Ayrıca birleşik fark skorunu da döndürür."""
+def ekmek_maskesi(goruntu, bos_eslenmis, kenar_bos=True):
+    """Ekmek olan yerler 255, olmayan yerler 0. Ayrıca birleşik fark skorunu da döndürür.
+    kenar_bos=False ise eşikler kenar şeridi yerine boş fotoğrafa en çok benzeyen %30'luk
+    kısımdan öğrenilir ve kenar şeridi silinmez."""
     h, w = goruntu.shape[:2]
     rf = renk_farki(goruntu, bos_eslenmis)
     df = doku_farki(goruntu, bos_eslenmis)
     serit = kenar_seridi(h, w)
+    if not kenar_bos:
+        serit = rf <= np.percentile(rf, 30)
 
     # Eşikler sabit değil: her fotoğrafta, boş olduğunu bildiğimiz kenar şeridindeki gürültüye göre
     skor = np.maximum(rf / _esik(rf[serit], 6.0), df / _esik(df[serit], 0.35))
@@ -185,7 +199,8 @@ def ekmek_maskesi(goruntu, bos_eslenmis):
     n, etiket = cv2.connectedComponents(zayif)
     tutulan = np.unique(etiket[guclu])
     maske = np.isin(etiket, tutulan[tutulan > 0]).astype(np.uint8) * 255
-    maske[serit] = 0                               # tepsi çerçevesinin üstünde ekmek olmaz
+    if kenar_bos:
+        maske[serit] = 0                           # tepsi çerçevesinin üstünde ekmek olmaz
 
     cekirdek = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     maske = cv2.morphologyEx(maske, cv2.MORPH_OPEN, cekirdek, iterations=2)    # küçük noktaları sil
@@ -331,11 +346,12 @@ def blok_say(blok, birim_alan):
     return max(parca, alandan)
 
 
-def ekmek_say(goruntu, bos, birim_alan=None, ayrinti=False):
+def ekmek_say(goruntu, bos, birim_alan=None, ayrinti=False, kenar_bos=True):
     """Fotoğraftaki ekmekleri sayar.
 
     goruntu    : kameranın şimdi çektiği fotoğraf
     bos        : aynı kameranın kurulumda çektiği boş tepsi fotoğrafı
+    kenar_bos  : görüntünün kenarı boş mu (tepsi çerçevesi)? Raf ve vitrinde False verilir.
     birim_alan : bir ekmeğin 800 piksel genişlikteki görüntüdeki alanı (birim_alan_olc ile).
                  None ise yalnız boğumdan bölme kullanılır (fotoğraftan tahmin edilen alan yalnız
                  gürültü parçalarını elemek için kullanılır).
@@ -343,8 +359,8 @@ def ekmek_say(goruntu, bos, birim_alan=None, ayrinti=False):
     """
     g = kucult(goruntu)
     b = kucult(bos)
-    b_eslenmis = isik_esle(g, b)
-    maske, skor = ekmek_maskesi(g, b_eslenmis)
+    b_eslenmis = isik_esle(g, b, kenar_bos=kenar_bos)
+    maske, skor = ekmek_maskesi(g, b_eslenmis, kenar_bos)
     bloklar, etiket = bloklari_bul(maske)
 
     kalibreli = birim_alan is not None
