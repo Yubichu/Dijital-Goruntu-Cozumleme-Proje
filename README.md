@@ -17,7 +17,7 @@ Dijital Görüntü Çözümleme dersi projesi. Fırının rafına / tepsisine ba
 | `05_uretim_onerisi.ipynb` | Ertesi gün için üretim önerisi |
 | `ekmek_asistani.ipynb` | 1-5. aşamaların birleşik hali |
 | `06_tum_ekmekler_klasik.ipynb` | **Bütün ekmek türleri:** boş tepsiden fark, ışık eşleme, renk + doku farkı, gölge temizleme, boğumdan bölme |
-| `07_egitilmis_model.ipynb` | Karşılaştırma için eğitilmiş model (YOLO11n); kalabalık yığınlar için GrabCut kesitlerinden üretilen veri |
+| `07_egitilmis_model.ipynb` | Karşılaştırma için eğitilmiş model (YOLO11n); kalabalık yığın, çok sıralı raf ve vitrin camı için GrabCut kesitlerinden üretilen veri |
 | `08_alma_sayaci.ipynb` | **Alma / geri bırakma sayacı** ve arka arkaya dizili raflar için şerit modu |
 
 1-5. aşamalar beyaz somun için parlaklığa dayanıyor. 6-8. aşamalar her türde çalışıyor; bunun için
@@ -31,7 +31,7 @@ kurulumda **boş tepsinin** bir fotoğrafı çekilir.
   python alma_sayaci.py --bos bos_tepsi.jpg --video video.mp4 --baslangic 12 --goster
   ```
 - `araclar/`: test için yapay sahne, video ve raf üreticileri, değerlendirme yardımcıları, YOLO veri hazırlığı
-  (`kesit_cikar.py`: gerçek fotoğraflardan GrabCut ile ekmek kesme, `yigin_uret.py`: kalabalık yığın sahneleri).
+  (`kesit_cikar.py`: gerçek fotoğraflardan GrabCut ile ekmek kesme, `yigin_uret.py`: kalabalık yığın ve raf sahneleri, cam yansıması).
 
 ## Kurulum
 
