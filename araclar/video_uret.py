@@ -19,7 +19,7 @@ kare_no, elin tepsiden tamamen çıktığı karedir.
 import cv2
 import numpy as np
 
-from araclar.sentetik_veri import arka_plan, ekmek_uret, gurultu, lab_renk, TURLER
+from araclar.sentetik_veri import arka_plan, ekmek_uret, lab_renk, TURLER
 
 OLCEK = 0.5            # videolar 768 x 512 üretilir (hız için)
 

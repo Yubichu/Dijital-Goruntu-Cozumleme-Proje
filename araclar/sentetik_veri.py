@@ -497,10 +497,6 @@ def arka_plan(rng, tur=None):
 # Sahne
 # ----------------------------------------------------------------------------------------------
 
-def _gercek_disi_boy(alfa):
-    return alfa.shape
-
-
 def sahne_uret(rng, tur=None, adet=None, dizilim=None, arka=None, isik=True, karisik=False,
                bos_isik_ayni=False):
     """Bir tepsi sahnesi üretir.
@@ -529,7 +525,6 @@ def sahne_uret(rng, tur=None, adet=None, dizilim=None, arka=None, isik=True, kar
     h, w = YUKSEKLIK, GENISLIK
     kenar = 45
     sahip = np.zeros((h, w), np.int32)        # her pikselde en üstteki ekmeğin numarası (0: yok)
-    alfa_top = np.zeros((h, w), np.float32)
     yerlesen = []
     turler = []
 

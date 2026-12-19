@@ -3,12 +3,12 @@
 Tepsi sahnelerinde (sentetik_veri.py) ekmekler az ve çoğu ayrık. Gerçek hayatta ise ekmekler
 rafta, sepette, tezgâhta 10-40 tane üst üste ve iç içe durur. Bu dosya böyle sahneler üretir:
 
-- Ekmeklerin çoğu gerçek fotoğraflardan GrabCut ile kesilmiş ekmeklerdir (kesit_cikar.py),
-  bir kısmı sentetik_veri.py'deki Türk ekmekleridir (simit, pide, köy ekmeği ...).
+- Ekmeklerin çoğu gerçek fotoğraflardan GrabCut ile kesilmiş ekmeklerdir (kesit_cikar.py; ekmek
+  olmayanlar renklerinden ayıklanır), bir kısmı sentetik_veri.py'deki Türk ekmekleridir (simit, pide ...).
 - Ekmekler sırayla konur; sonra konan öncekinin üstüne biner. Her ekmeğin en az %30'u görünür.
-- İki dizilim var: "yigin" (rastgele üst üste) ve "raf" (raf katları; her katta önde ve arkada
-  sıralar, arkadakiler öndekilerin arkasında kısmen gizli). İkisine de bazen cam yansıması eklenir
-  (vitrin camının arkasından çekilmiş gibi).
+- Üç dizilim var: "yigin" (rastgele üst üste), "kalabalik" (bütün kareyi dolduran sık yığın) ve
+  "raf" (raf katları; her katta önde ve arkada sıralar, arkadakiler öndekilerin arkasında kısmen
+  gizli). Bazen cam yansıması eklenir (vitrin camının arkasından çekilmiş gibi).
 - Etiket: her ekmeğin GÖRÜNEN kısmını saran kutu.
 """
 
@@ -24,10 +24,20 @@ GEN, YUK = 960, 640
 _kesitler = None
 
 
+def ekmek_rengi_mi(p):
+    """Kesit gerçekten ekmek mi? Open Images'ın 'Bread' etiketinde sandviç, pizza, renkli şekerli
+    çörek de var. Yeşil, mavi ya da çok canlı kırmızı (domates, marul, şeker) piksel oranı %2'yi
+    geçen kesitler atılır. p: BGRA kesit."""
+    h, s, v = cv2.cvtColor(p[..., :3], cv2.COLOR_BGR2HSV)[p[..., 3] > 127].astype(int).T
+    yabanci = ((h >= 35) & (h <= 150) & (s > 50) & (v > 40)) | (((h <= 4) | (h >= 165)) & (s > 150) & (v > 110))
+    return yabanci.mean() <= 0.02
+
+
 def _kesit_listesi(klasor):
     global _kesitler
     if _kesitler is None:
-        _kesitler = sorted(glob.glob(os.path.join(klasor, "*.png")))
+        _kesitler = [f for f in sorted(glob.glob(os.path.join(klasor, "*.png")))
+                     if ekmek_rengi_mi(cv2.imread(f, cv2.IMREAD_UNCHANGED))]
     return _kesitler
 
 
@@ -58,8 +68,12 @@ def _ekmek(rng, kesit_klasoru, aci_siniri=180, secim=None):
     alfa = cv2.warpAffine(np.ascontiguousarray(alfa), M, (s, s))
     ys, xs = np.where(alfa > 0.5)
     renk, alfa = renk[ys.min():ys.max() + 1, xs.min():xs.max() + 1], alfa[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-    # renk / parlaklık oynat (ekmek başına)
-    renk = renk * rng.uniform(0.8, 1.15) * rng.uniform(0.93, 1.07, 3)
+    # renk / parlaklık oynat (ekmek başına); bir yanı biraz gölgede kalsın (yapıştırma gibi durmasın)
+    h, w = alfa.shape
+    a_ = rng.uniform(0, 2 * np.pi)
+    yon = (np.linspace(-1, 1, w)[None, :] * np.cos(a_) + np.linspace(-1, 1, h)[:, None] * np.sin(a_)) / 2
+    renk = renk * (rng.uniform(0.8, 1.15) * (1 + rng.uniform(0, 0.3) * yon))[..., None] * rng.uniform(0.93, 1.07, 3)
+    alfa = cv2.GaussianBlur(alfa, (0, 0), 0.8)            # kenar yumuşasın
     return np.clip(renk, 0, 255), alfa
 
 
@@ -119,6 +133,25 @@ def _yigin_diz(rng, kesit_klasoru, tuval, sahip, alanlar, adet):
                 x = int(rng.integers(-ew // 3, GEN - 2 * ew // 3))
             if _koy(tuval, sahip, alanlar, renk, alfa, y, x):
                 merkezler.append((y + eh / 2, x + ew / 2))
+                break
+
+
+def _kalabalik_diz(rng, kesit_klasoru, tuval, sahip, alanlar):
+    """Bütün kareyi dolduran sık yığın (sepet, tezgâh, vitrin yakın çekimi): zemin neredeyse hiç görünmez,
+    fotoğrafın kenarlarında yarım ekmekler olur. 20-70 ekmek."""
+    adet = int(rng.integers(20, 71))
+    boy = np.sqrt(GEN * YUK / (0.45 * adet))
+    sut = int(np.ceil(np.sqrt(adet * GEN / YUK)))
+    sat = int(np.ceil(adet / sut))
+    hucreler = [(i, j) for i in range(sat) for j in range(sut)]
+    for k in rng.permutation(len(hucreler)):
+        i, j = hucreler[k]
+        renk, alfa = _olcekle(*_ekmek(rng, kesit_klasoru), boy * rng.uniform(0.75, 1.35))
+        eh, ew = alfa.shape
+        for _deneme in range(10):
+            cy = (i + 0.5 + rng.uniform(-0.4, 0.4)) * YUK / sat
+            cx = (j + 0.5 + rng.uniform(-0.4, 0.4)) * GEN / sut
+            if _koy(tuval, sahip, alanlar, renk, alfa, int(cy - eh / 2), int(cx - ew / 2), en_az=0.35):
                 break
 
 
@@ -189,11 +222,11 @@ def cam_yansimasi(rng):
 
 def yigin_uret(rng, kesit_klasoru, adet=None, dizilim=None, cam=None, bos_da=False, turk=False):
     """Döndürür: (goruntu uint8 YUK x GEN, kutular [(x0, y0, x1, y1), ...]).
-    dizilim: "yigin" ya da "raf" (None: rastgele). cam: True/False (None: %40 olasılıkla).
+    dizilim: "yigin", "kalabalik" ya da "raf" (None: rastgele). cam: True/False (None: %40 olasılıkla).
     bos_da=True ise üçüncü olarak aynı yerin ekmeksiz (başka ışıkta çekilmiş) fotoğrafını da döndürür
     (klasik yöntemin denenmesi için). turk=True: rafta yalnız çizilmiş Türk ekmekleri (somun, simit ...)."""
     if dizilim is None:
-        dizilim = "raf" if rng.random() < 0.4 else "yigin"
+        dizilim = rng.choice(["raf", "yigin", "kalabalik"], p=[0.4, 0.3, 0.3])
     if cam is None:
         cam = rng.random() < 0.4
     zemin, _ = arka_plan(rng)
@@ -203,6 +236,8 @@ def yigin_uret(rng, kesit_klasoru, adet=None, dizilim=None, cam=None, bos_da=Fal
     bos = tuval.copy()                       # ekmeksiz hali (raf tahtaları buna da çizilir)
     if dizilim == "raf":
         _raf_diz(rng, kesit_klasoru, tuval, sahip, alanlar, bos, turk)
+    elif dizilim == "kalabalik":
+        _kalabalik_diz(rng, kesit_klasoru, tuval, sahip, alanlar)
     else:
         _yigin_diz(rng, kesit_klasoru, tuval, sahip, alanlar, adet or int(rng.integers(6, 46)))
     kutular = []
@@ -215,6 +250,9 @@ def yigin_uret(rng, kesit_klasoru, adet=None, dizilim=None, cam=None, bos_da=Fal
         tuval, bos = camla(tuval), camla(bos)
     goruntu, _ = isik_boz(rng, np.clip(tuval, 0, 255))
     goruntu = np.clip(goruntu, 0, 255).astype(np.uint8)
+    if rng.random() < 0.3:                   # düşük çözünürlüklü fotoğraf (eski telefon, internetten)
+        o = rng.uniform(0.3, 0.7)
+        goruntu = cv2.resize(cv2.resize(goruntu, None, fx=o, fy=o, interpolation=cv2.INTER_AREA), (GEN, YUK))
     if not bos_da:
         return goruntu, kutular
     bos, _ = isik_boz(rng, np.clip(bos, 0, 255))      # boş fotoğraf başka bir ışıkta çekilmiş
