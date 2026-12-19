@@ -6,7 +6,12 @@ Dijital Görüntü Çözümleme dersi projesi. Fırının rafına / tepsisine ba
 - gün boyu **kaç ekmek alındığını** çıkarır,
 - ertesi gün için **üretim önerisi** verir. Amaç ekmek israfını azaltmak.
 
-## Aşamalar
+Proje iki yöntemle ekmek sayıyor:
+
+1. **Klasik görüntü işleme** (ana yöntem, 01-06 ve 08): eğitim yok; her adım görülebilir.
+2. **Eğitilmiş model, YOLO** (07): aynı işi yapay zekâyla yapıyor; klasik yöntemle karşılaştırılıyor.
+
+## 1. Klasik yöntem
 
 | Notebook | Konu |
 |---|---|
@@ -17,11 +22,19 @@ Dijital Görüntü Çözümleme dersi projesi. Fırının rafına / tepsisine ba
 | `05_uretim_onerisi.ipynb` | Ertesi gün için üretim önerisi |
 | `ekmek_asistani.ipynb` | 1-5. aşamaların birleşik hali |
 | `06_tum_ekmekler_klasik.ipynb` | **Bütün ekmek türleri:** boş tepsiden fark, ışık eşleme, renk + doku farkı, gölge temizleme, boğumdan bölme |
-| `07_egitilmis_model.ipynb` | **İkinci yöntem: eğitilmiş model** (YOLO11n). Yapay tepsiler, GrabCut kesitlerinden üretilen yığın / raf / vitrin sahneleri ve gerçek fotoğraflarla (Open Images, LVIS) eğitildi; klasik yöntemle karşılaştırma |
 | `08_alma_sayaci.ipynb` | **Alma / geri bırakma sayacı** ve arka arkaya dizili raflar için şerit modu |
 
-1-5. aşamalar beyaz somun için parlaklığa dayanıyor. 6-8. aşamalar her türde çalışıyor; bunun için
+1-5. aşamalar beyaz somun için parlaklığa dayanıyor. 6. ve 8. aşamalar her türde çalışıyor; bunun için
 kurulumda **boş tepsinin** bir fotoğrafı çekilir.
+
+## 2. Eğitilmiş model (YOLO)
+
+| Notebook | Konu |
+|---|---|
+| `07_egitilmis_model.ipynb` | YOLO11n nesne algılama modeli. Yapay tepsiler, GrabCut kesitlerinden üretilen yığın / raf / vitrin sahneleri ve gerçek fotoğraflarla (Open Images, LVIS) 4 aşamada eğitildi; klasik yöntemle aynı testlerde karşılaştırılıyor |
+
+Model boş tepsi fotoğrafına ve sabit kameraya ihtiyaç duymuyor; karışık türlerde ve yığınlarda klasik
+yöntemden iyi. Bedeli eğitim verisi ve süresi; nasıl karar verdiği de görülemiyor.
 
 ## Kod
 
