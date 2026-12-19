@@ -11,9 +11,9 @@ Bu dosyadaki yöntem ekmeğin rengine ya da çiziğine bakmaz:
 2. IŞIK EŞLEME: Kurulum fotoğrafıyla şimdiki fotoğrafın ışığı farklı olabilir (loş, sarı lamba,
    yandan ışık). Tepsinin çerçevesinde hiç ekmek olmadığı için ışık farkını oradan öğrenip boş
    tepsi fotoğrafını şimdiki ışığa getiriyoruz.
-3. İKİ TÜR FARK: renk farkı (Lab renk uzayında) ve doku farkı (tahtanın deseni yerinde mi?).
-   Koyu ekmek koyu tahtanın üstünde renkçe az farklıdır ama tahtanın desenini kapatır.
-   Ekmeğin tepsiye düşen gölgesi (tepsi kararmış ama rengi aynı) maskeden atılır.
+3. RENK FARKI: her pikselde şimdiki fotoğrafla (ışığı eşlenmiş) boş tepsi arasındaki fark, Lab renk
+   uzayında. Farkı eşikten büyük yerler ekmektir. Ekmeğin tepsiye düşen gölgesi (tepsi kararmış ama
+   rengi aynı) maskeden atılır.
 4. SAYMA: Her beyaz bölge (blok) için:
    - BOĞUMDAN BÖLME: birbirine değen ekmekler birleştikleri yerde konturda girinti (boğum)
      bırakır. Blok, boğumları birleştiren çizgilerden kesilerek dışbükey parçalara ayrılır.
@@ -134,27 +134,11 @@ def renk_farki(goruntu, bos_eslenmis):
     return np.sqrt((0.5 * d[..., 0]) ** 2 + d[..., 1] ** 2 + d[..., 2] ** 2)
 
 
-def doku_farki(goruntu, bos_eslenmis, pencere=15):
-    """Tepsinin deseni (ör. tahta damarı) yerinde mi? 15x15'lik pencerelerde iki görüntünün
-    normalize çapraz ilintisi (NCC) hesaplanır: desen aynıysa NCC ~ 1, ekmek deseni kapattıysa ~ 0.
-    Sonuç 1 - NCC. Tepsinin düz olduğu yerlerde (kâğıt, metal) desen yoktur, orada 0 döner."""
-    a = cv2.cvtColor(goruntu, cv2.COLOR_BGR2GRAY).astype(np.float32)
-    b = cv2.cvtColor(bos_eslenmis, cv2.COLOR_BGR2GRAY).astype(np.float32)
-    k = (pencere, pencere)
-    ort_a, ort_b = cv2.blur(a, k), cv2.blur(b, k)
-    var_a = cv2.blur(a * a, k) - ort_a * ort_a
-    var_b = cv2.blur(b * b, k) - ort_b * ort_b
-    kov = cv2.blur(a * b, k) - ort_a * ort_b
-    ncc = kov / np.sqrt(np.maximum(var_a, 1e-3) * np.maximum(var_b, 1e-3))
-    desenli = np.clip((np.sqrt(np.maximum(var_b, 0)) - 2.0) / 4.0, 0, 1)   # tepsi burada desenli mi?
-    return np.clip(1 - ncc, 0, 2) * desenli
-
-
 def _esik(degerler, en_az):
-    """Boş olduğu bilinen yerdeki değerlerden eşik: ortanca + 8 * (gürbüz standart sapma)."""
-    ortanca = np.median(degerler)
-    mad = np.median(np.abs(degerler - ortanca)) + 1e-6     # ortanca mutlak sapma
-    return max(en_az, ortanca + 8 * 1.4826 * mad)
+    """Boş olduğu bilinen yerdeki farklardan eşik: oradaki farkların %99'u bu değerin 1.5'te birinin
+    altında kalır. Yani boş tepside görülen en büyük farkların bir buçuk katı (ışık eşlemenin artık
+    hatası ve kamera gürültüsü bundan küçüktür). Çok temiz fotoğrafta eşik en az 'en_az' olur."""
+    return max(en_az, 1.5 * np.percentile(degerler, 99))
 
 
 def golge_maskesi(goruntu, bos_eslenmis):
@@ -183,13 +167,12 @@ def ekmek_maskesi(goruntu, bos_eslenmis, kenar_bos=True):
     kısımdan öğrenilir ve kenar şeridi silinmez."""
     h, w = goruntu.shape[:2]
     rf = renk_farki(goruntu, bos_eslenmis)
-    df = doku_farki(goruntu, bos_eslenmis)
     serit = kenar_seridi(h, w)
     if not kenar_bos:
         serit = rf <= np.percentile(rf, 30)
 
     # Eşikler sabit değil: her fotoğrafta, boş olduğunu bildiğimiz kenar şeridindeki gürültüye göre
-    skor = np.maximum(rf / _esik(rf[serit], 6.0), df / _esik(df[serit], 0.35))
+    skor = rf / _esik(rf[serit], 6.0)            # 1'den büyükse eşiği geçmiş
     skor = cv2.GaussianBlur(skor, (0, 0), 2)
 
     # Histerezis eşikleme: skoru 1.6'yı geçen kesin yerlerden başla, onlara bağlı olup skoru
