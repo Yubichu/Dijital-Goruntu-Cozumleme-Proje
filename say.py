@@ -1,0 +1,57 @@
+"""Bir fotoğraftaki ekmekleri sayar ve sonucu çizilmiş olarak kaydeder.
+
+Eğitilmiş model (YOLO) ile:
+    python say.py veri/raf_10.jpg
+
+Klasik yöntemle de (aynı kameradan çekilmiş boş tepsi fotoğrafı gerekir):
+    python say.py veri/ornek/ekmekli.jpg --bos veri/ornek/bos.jpg
+
+Çizilmiş sonuçlar fotoğrafın yanına "_yolo.jpg" ve "_klasik.jpg" ekiyle yazılır.
+"""
+
+import argparse
+import os
+
+import cv2
+
+import klasik_sayim
+
+
+MODEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "modeller", "ekmek_yolo11n.pt")
+
+
+def yolo_say(goruntu, model_yolu=MODEL, esik=0.4):
+    """YOLO ile sayar. Döndürür: (sayı, kutular çizilmiş görüntü)."""
+    from ultralytics import YOLO          # yalnız burada gerekiyor
+    sonuc = YOLO(model_yolu).predict(goruntu, imgsz=640, conf=esik, iou=0.6, max_det=300, verbose=False)[0]
+    cizim = goruntu.copy()
+    for x0, y0, x1, y1 in sonuc.boxes.xyxy.cpu().numpy().astype(int):
+        cv2.rectangle(cizim, (x0, y0), (x1, y1), (0, 255, 0), 3)
+    sayi = len(sonuc.boxes)
+    cv2.putText(cizim, "Ekmek sayisi: " + str(sayi), (10, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 3)
+    return sayi, cizim
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Fotoğraftaki ekmekleri sayar.")
+    ap.add_argument("foto", help="sayılacak fotoğraf")
+    ap.add_argument("--bos", help="boş tepsi fotoğrafı (verilirse klasik yöntemle de sayılır)")
+    ap.add_argument("--esik", type=float, default=0.4, help="YOLO güven eşiği (varsayılan 0.4)")
+    a = ap.parse_args()
+
+    goruntu = cv2.imread(a.foto)
+    if goruntu is None:
+        raise SystemExit("Fotoğraf okunamadı: " + a.foto)
+    ad = os.path.splitext(a.foto)[0]
+
+    sayi, cizim = yolo_say(goruntu, esik=a.esik)
+    cv2.imwrite(ad + "_yolo.jpg", cizim)
+    print("YOLO:", sayi, "ekmek  ->", ad + "_yolo.jpg")
+
+    if a.bos:
+        bos = cv2.imread(a.bos)
+        if bos is None:
+            raise SystemExit("Boş tepsi fotoğrafı okunamadı: " + a.bos)
+        sayi, cizim = klasik_sayim.ekmek_say(goruntu, bos)
+        cv2.imwrite(ad + "_klasik.jpg", cizim)
+        print("Klasik:", sayi, "ekmek  ->", ad + "_klasik.jpg")

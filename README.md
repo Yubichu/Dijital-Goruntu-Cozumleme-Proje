@@ -21,7 +21,7 @@ Proje iki yöntemle ekmek sayıyor:
 | `04_zaman_takibi.ipynb` | Saatlik fotoğraflardan raf doluluğu ve satış eğrisi |
 | `05_uretim_onerisi.ipynb` | Ertesi gün için üretim önerisi |
 | `ekmek_asistani.ipynb` | 1-5. aşamaların birleşik hali |
-| `06_tum_ekmekler_klasik.ipynb` | **Bütün ekmek türleri:** boş tepsiden fark, ışık eşleme, renk + doku farkı, gölge temizleme, boğumdan bölme |
+| `06_tum_ekmekler_klasik.ipynb` | **Bütün ekmek türleri:** boş tepsiden fark, ışık eşleme, renk farkı, gölge temizleme, boğumdan bölme |
 | `08_alma_sayaci.ipynb` | **Alma / geri bırakma sayacı** ve arka arkaya dizili raflar için şerit modu |
 
 1-5. aşamalar beyaz somun için parlaklığa dayanıyor. 6. ve 8. aşamalar her türde çalışıyor; bunun için
@@ -36,8 +36,54 @@ kurulumda **boş tepsinin** bir fotoğrafı çekilir.
 Model boş tepsi fotoğrafına ve sabit kameraya ihtiyaç duymuyor; karışık türlerde ve yığınlarda klasik
 yöntemden iyi. Bedeli eğitim verisi ve süresi; nasıl karar verdiği de görülemiyor.
 
+## Nasıl çalıştırılır
+
+Python 3.10 veya üstü (Python 3.13 ile denendi).
+
+```
+git clone https://github.com/Yubichu/Dijital-Goruntu-Cozumleme-Proje.git
+cd Dijital-Goruntu-Cozumleme-Proje
+pip install -r requirements.txt
+jupyter notebook
+```
+
+Notebook'lar sırayla açılıp çalıştırılabilir (her birinde "Run All"). Hepsi depodaki dosyalarla çalışır.
+Süreler (sıradan bir dizüstü bilgisayarda, yaklaşık): 01-05 birkaç saniye, 06 iki dakika, 07 bir dakika,
+08 altı-yedi dakika. 06 ilk çalıştığında yapay test sahnelerini üretir (`veri/sentetik/test_seti/`).
+
+07'nin bazı bölümleri (Open Images ve LVIS gerçek fotoğraf testleri, yapay yığın testleri) birkaç GB'lık
+veri gerektirdiği için depoda yok; o hücreler "klasör yok, atlandı" yazar. Sonuçları depodaki notebook'un
+çıktılarında görülebilir.
+
+### Kendi fotoğrafınızla deneme
+
+```
+python say.py veri/raf_10.jpg                                       # eğitilmiş model (YOLO)
+python say.py veri/ornek/ekmekli.jpg --bos veri/ornek/bos.jpg       # + klasik yöntem
+```
+
+Sayı ekrana yazılır; ekmekleri işaretlenmiş görüntü fotoğrafın yanına `_yolo.jpg` / `_klasik.jpg` ekiyle
+kaydedilir. Klasik yöntem için aynı kameradan, aynı yerden çekilmiş **boş tepsi** fotoğrafı gerekir
+(`veri/ornek/` içinde bir örnek çift var: koyu tahta üstünde 7 tam buğday ekmeği).
+
+## Sonuçlar (özet)
+
+| Test | Eski yöntem (02-03) | Klasik (06) | YOLO (07) |
+|---|---|---|---|
+| Projenin 25 fotoğrafı (beyaz somun) | 25/25 | | 24/25 |
+| 210 yapay tepsi sahnesi, 15 ekmek türü | 7/210 | 135/210 | 203/210 |
+| 281 gerçek fotoğraf (LVIS, eğitimde kullanılmadı) | | uygulanamaz* | 83/281 tam doğru, ort. hata 2.1 |
+
+\* Klasik yöntem boş tepsi fotoğrafı ister; internetteki fotoğrafların boş hali yok.
+
+Alma sayacı (08), yapay videolarda: tepside fırıncının tarafı biliniyorsa 12 videonun 11'inde,
+çok sıralı rafta 8 videonun 8'inde "net alınan ekmek" tam doğru.
+
+Ayrıntılar ve zayıf yanlar her notebook'un sonundaki "Özet" bölümünde.
+
 ## Kod
 
+- `say.py`: tek fotoğrafta sayım (yukarıda).
 - `klasik_sayim.py`: 6. aşamanın sayım yöntemi (`ekmek_say`, `birim_alan_olc`).
 - `alma_sayaci.py`: 8. aşamanın sayacı (`AlmaSayaci`, `SeritSayaci`). Komut satırından şöyle çalışır:
   ```
@@ -47,14 +93,6 @@ yöntemden iyi. Bedeli eğitim verisi ve süresi; nasıl karar verdiği de gör�
   (`kesit_cikar.py`: gerçek fotoğraflardan GrabCut ile ekmek kesme, `yigin_uret.py`: kalabalık yığın ve raf sahneleri,
   cam yansıması, `lvis_ekmek.py`: LVIS'ten eksiksiz etiketli gerçek ekmek fotoğrafları).
 - `modeller/`: eğitilmiş model (`ekmek_yolo11n.pt`), karşılaştırma için ilk model (`ekmek_yolo11n_v1.pt`) ve eğitim kayıtları.
-
-## Kurulum
-
-```
-pip install -r requirements.txt
-```
-
-`ultralytics` yalnız 7. aşama için gerekir.
 
 ## Not
 
