@@ -66,6 +66,18 @@ Sayı ekrana yazılır; ekmekleri işaretlenmiş görüntü fotoğrafın yanına
 kaydedilir. Klasik yöntem için aynı kameradan, aynı yerden çekilmiş **boş tepsi** fotoğrafı gerekir
 (`veri/ornek/` içinde bir örnek çift var: koyu tahta üstünde 7 tam buğday ekmeği).
 
+### Kamerayla canlı deneme
+
+```
+python kamera.py              # bilgisayarın kamerası
+python kamera.py --kaynak 1   # ikinci (USB) kamera; video dosyası da verilebilir
+```
+
+Açılan pencerede ekmek sayısı canlı yazılır, YOLO'nun bulduğu ekmekler kutuyla işaretlenir.
+Tuşlar: `m` yöntem değiştir (YOLO / klasik), `b` şu anki kareyi boş tepsi olarak kaydet,
+`s` ekran görüntüsü kaydet, `q` çık. Klasik yöntemde kamera sabit durmalı: önce tepsi boşken `b`'ye basılır,
+sonra ekmekler konur.
+
 ## Sonuçlar (özet)
 
 | Test | Eski yöntem (02-03) | Klasik (06) | YOLO (07) |
@@ -84,6 +96,7 @@ Ayrıntılar ve zayıf yanlar her notebook'un sonundaki "Özet" bölümünde.
 ## Kod
 
 - `say.py`: tek fotoğrafta sayım (yukarıda).
+- `kamera.py`: kameradan canlı sayım (yukarıda).
 - `klasik_sayim.py`: 6. aşamanın sayım yöntemi (`ekmek_say`, `birim_alan_olc`).
 - `alma_sayaci.py`: 8. aşamanın sayacı (`AlmaSayaci`, `SeritSayaci`). Komut satırından şöyle çalışır:
   ```
