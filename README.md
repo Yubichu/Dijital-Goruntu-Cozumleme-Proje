@@ -64,7 +64,14 @@ python say.py veri/ornek/ekmekli.jpg --bos veri/ornek/bos.jpg       # + klasik y
 
 Sayı ekrana yazılır; ekmekleri işaretlenmiş görüntü fotoğrafın yanına `_yolo.jpg` / `_klasik.jpg` ekiyle
 kaydedilir. Klasik yöntem için aynı kameradan, aynı yerden çekilmiş **boş tepsi** fotoğrafı gerekir
-(`veri/ornek/` içinde bir örnek çift var: koyu tahta üstünde 7 tam buğday ekmeği).
+(`veri/ornek/` içinde iki örnek çift var: `ekmekli.jpg`/`bos.jpg` koyu tahta üstünde 7 tam buğday ekmeği,
+`yapisik.jpg`/`yapisik_bos.jpg` siyah tepside birbirine değen 3 ekmek).
+
+Klasik yöntemin adımlarını (ışık eşleme, renk farkı, maske, boğumdan bölme, sonuç) tek resimde görmek için:
+
+```
+python adimlar.py veri/ornek/yapisik.jpg veri/ornek/yapisik_bos.jpg   # -> veri/ornek/yapisik_adimlar.png
+```
 
 ### Kamerayla canlı deneme
 
@@ -97,6 +104,7 @@ Ayrıntılar ve zayıf yanlar her notebook'un sonundaki "Özet" bölümünde.
 
 - `say.py`: tek fotoğrafta sayım (yukarıda).
 - `kamera.py`: kameradan canlı sayım (yukarıda).
+- `adimlar.py`: klasik yöntemin adımlarını resimler (yukarıda).
 - `klasik_sayim.py`: 6. aşamanın sayım yöntemi (`ekmek_say`, `birim_alan_olc`).
 - `alma_sayaci.py`: 8. aşamanın sayacı (`AlmaSayaci`, `SeritSayaci`). Komut satırından şöyle çalışır:
   ```
