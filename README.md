@@ -124,7 +124,7 @@ Ayrıntılar ve zayıf yanlar her notebook'un sonundaki "Özet" bölümünde.
 
 ## Not
 
-6. ve 8. aşamaların sonuçları **yapay** görüntü ve videolarda ölçüldü (`araclar/sentetik_veri.py`,
-`video_uret.py`, `raf_uret.py`); bunlar için boş tepsi fotoğrafı gerektiğinden gerçek fotoğraf testi yok.
-7. aşamadaki model ayrıca gerçek fotoğraflarda (Open Images, LVIS) ölçüldü. Hepsi fırının kendi
-kamerasıyla yeniden doğrulanmalı.
+Klasik yöntemin (06) ve alma sayacının (08) sonuçları **yapay** görüntü ve videolarda ölçüldü
+(`araclar/sentetik_veri.py`, `video_uret.py`, `raf_uret.py`); bunlar boş tepsi fotoğrafı istediği için
+internetteki fotoğraflarla test edilemedi. YOLO (07) ayrıca gerçek fotoğraflarda (Open Images, LVIS) ölçüldü.
+Hepsi fırının kendi kamerasıyla yeniden doğrulanmalı.
