@@ -316,16 +316,22 @@ def birim_alan_tahmin(bloklar):
 
 
 def blok_say(blok, birim_alan):
-    """Bir bloğun içinde kaç ekmek olduğu: boğumlarından ayrılan parça sayısı ile
-    alan / bir ekmeğin alanı'ndan büyük olanı. Bir ekmeğin alanı bilinmiyorsa yalnız parça sayısı."""
+    """Bir bloğun içinde kaç ekmek olduğu.
+    Bir ekmeğin alanı bilinmiyorsa: boğumlarından ayrılan parça sayısı.
+    Biliniyorsa: boğumlar bloğu tek ekmek boyunda parçalara ayırdıysa parça sayısı; ayıramadıysa
+    (ekmekler üst üste binmiş) parça sayısı ile alandan bulunan sayının büyüğü."""
     parca = blok["parca"]
     if birim_alan is None:
         return max(parca, 1)
     oran = blok["alan"] / birim_alan
+    if parca > 1 and all(0.55 < a / birim_alan < 1.6 for a in blok["parca_alanlari"]):
+        return parca                 # her parça tek ekmek boyunda: boğumlar doğru bölmüş
     if blok["solidity"] > 0.93 and oran < 1.7:
         alandan = 1                  # düzgün şekilli ve büyük değil: tek ekmek
     else:
-        alandan = int(round(oran))
+        # Yapışık ve yığılmış ekmeklerde her ekmeğin bir kısmı ötekinin altında kalır: blokta görünen alan,
+        # ekmek sayısı x bir ekmeğin alanı'ndan biraz küçüktür (geliştirme setinde ortalama %88'i).
+        alandan = int(round(oran / 0.88))
     return max(parca, alandan)
 
 
@@ -365,7 +371,8 @@ def ekmek_say(goruntu, bos, birim_alan=None, ayrinti=False, kenar_bos=True):
     toplam = 0
     for bl in bloklar:
         parcalar = bogumdan_bol((etiket == bl["no"]).astype(np.uint8))
-        bl["parca"] = sum(1 for p in parcalar if p.sum() >= en_az)
+        bl["parca_alanlari"] = [int(p.sum()) for p in parcalar if p.sum() >= en_az]
+        bl["parca"] = len(bl["parca_alanlari"])
     cizim = g.copy()
     for bl in bloklar:
         # alana göre sayma yalnız kalibrasyonla: fotoğraftan tahmin edilen alan karışık tepside yanıltır

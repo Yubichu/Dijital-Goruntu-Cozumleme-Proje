@@ -7,11 +7,14 @@
 Pencerede tuşlar:
     m : yöntem değiştir (YOLO <-> klasik)
     b : şu anki kareyi "boş tepsi" olarak kaydet (klasik yöntem bunu ister)
+    k : bir ekmeğin boyunu ölç (klasik yöntem; isteğe bağlı ama yapışık ekmekleri daha iyi sayar)
     s : ekrandaki görüntüyü dosyaya kaydet
     q : çık (Esc ya da pencerenin X düğmesi de olur)
 
 Klasik yöntem, boş tepsiyle karşılaştırarak saydığı için kamera
 sabit durmalı: önce tepsi boşken "b"ye basın, sonra ekmekleri koyun.
+Daha iyi sayım için: "b"den sonra tepsiye birbirine DEĞMEYEN birkaç ekmek koyup "k"ya basın;
+bir ekmeğin alanı ölçülür ve yapışık/üst üste ekmekler bu alana göre de sayılır.
 """
 
 import argparse
@@ -55,6 +58,7 @@ if __name__ == "__main__":
 
     yontem = "YOLO"
     bos = None
+    birim_alan = None               # bir ekmeğin alanı ("k" ile ölçülür)
     son_sayilar = deque(maxlen=5)   # sayı titremesin diye son 5 karenin ortancası gösterilir
     kayit_no = 0
 
@@ -68,7 +72,7 @@ if __name__ == "__main__":
         elif bos is None:
             sayi, cizim = None, kare.copy()
         else:
-            sayi, cizim = klasik_sayim.ekmek_say(kare, bos)
+            sayi, cizim = klasik_sayim.ekmek_say(kare, bos, birim_alan)
 
         cv2.rectangle(cizim, (0, 0), (cizim.shape[1], 85), (0, 0, 0), -1)   # yazılar için siyah şerit
         if sayi is None:
@@ -77,7 +81,7 @@ if __name__ == "__main__":
         else:
             son_sayilar.append(sayi)
             yaz(cizim, yontem + " - ekmek sayisi: " + str(int(np.median(son_sayilar))), 0)
-        yaz(cizim, "m: yontem  b: bos tepsi  s: kaydet  q: cik", 1)
+        yaz(cizim, "m: yontem  b: bos tepsi  k: ekmek boyu  s: kaydet  q: cik", 1)
 
         cv2.imshow("Ekmek sayaci", cizim)
         tus = cv2.waitKey(1) & 0xFF
@@ -92,9 +96,16 @@ if __name__ == "__main__":
             son_sayilar.clear()
         if tus == ord("b"):
             bos = kare.copy()
+            birim_alan = None
             yontem = "Klasik"
             son_sayilar.clear()
             print("Bos tepsi kaydedildi, klasik yonteme gecildi.")
+        if tus == ord("k") and bos is not None:
+            # tepsideki ekmekler birbirine değmiyorsa her ayrı leke bir ekmektir
+            adet, _ = klasik_sayim.ekmek_say(kare, bos)
+            if adet > 0:
+                birim_alan = klasik_sayim.birim_alan_olc(kare, bos, adet)
+                print("Bir ekmegin alani olculdu:", adet, "ekmekten", int(birim_alan), "piksel")
         if tus == ord("s"):
             kayit_no += 1
             ad = "kamera_" + str(kayit_no) + ".jpg"

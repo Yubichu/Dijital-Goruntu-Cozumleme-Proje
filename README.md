@@ -88,15 +88,16 @@ python kamera.py --kaynak 1   # ikinci (USB) kamera; video dosyası da verilebil
 
 Açılan pencerede ekmek sayısı canlı yazılır, YOLO'nun bulduğu ekmekler kutuyla işaretlenir.
 Tuşlar: `m` yöntem değiştir (YOLO / klasik), `b` şu anki kareyi boş tepsi olarak kaydet,
-`s` ekran görüntüsü kaydet, `q` çık. Klasik yöntemde kamera sabit durmalı: önce tepsi boşken `b`'ye basılır,
-sonra ekmekler konur.
+`k` bir ekmeğin boyunu ölç, `s` ekran görüntüsü kaydet, `q` çık. Klasik yöntemde kamera sabit durmalı: önce
+tepsi boşken `b`'ye basılır, sonra ekmekler konur. Yapışık ya da üst üste ekmekleri daha iyi saymak için `b`'den
+sonra tepsiye birbirine değmeyen birkaç ekmek koyup `k`'ya basılır (bir ekmeğin alanı ölçülür).
 
 ## Sonuçlar (özet)
 
 | Test | Eski yöntem (02-03) | Klasik (06) | YOLO (07) |
 |---|---|---|---|
 | Projenin 25 fotoğrafı (beyaz somun) | 25/25 | | 24/25 |
-| 210 yapay tepsi sahnesi, 15 ekmek türü | 7/210 | 135/210 | 203/210 |
+| 210 yapay tepsi sahnesi, 15 ekmek türü | 7/210 | 148/210 | 203/210 |
 | 281 gerçek fotoğraf (LVIS, eğitimde kullanılmadı) | | uygulanamaz* | 83/281 tam doğru, ort. hata 2.1 |
 
 \* Klasik yöntem boş tepsi fotoğrafı ister; internetteki fotoğrafların boş hali yok.
