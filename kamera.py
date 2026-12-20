@@ -8,7 +8,7 @@ Pencerede tuşlar:
     m : yöntem değiştir (YOLO <-> klasik)
     b : şu anki kareyi "boş tepsi" olarak kaydet (klasik yöntem bunu ister)
     s : ekrandaki görüntüyü dosyaya kaydet
-    q : çık (Esc de olur)
+    q : çık (Esc ya da pencerenin X düğmesi de olur)
 
 Klasik yöntem, boş tepsiyle karşılaştırarak saydığı için kamera
 sabit durmalı: önce tepsi boşken "b"ye basın, sonra ekmekleri koyun.
@@ -81,7 +81,11 @@ if __name__ == "__main__":
 
         cv2.imshow("Ekmek sayaci", cizim)
         tus = cv2.waitKey(1) & 0xFF
-        if tus in (ord("q"), 27):
+        try:                                         # pencerenin X'ine basıldıysa pencere görünmez olur
+            kapandi = cv2.getWindowProperty("Ekmek sayaci", cv2.WND_PROP_VISIBLE) < 1
+        except cv2.error:
+            kapandi = True
+        if tus in (ord("q"), ord("Q"), 27) or kapandi:
             break
         if tus == ord("m"):
             yontem = "Klasik" if yontem == "YOLO" else "YOLO"
