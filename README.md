@@ -66,6 +66,12 @@ Sayı ekrana yazılır; ekmekleri işaretlenmiş görüntü fotoğrafın yanına
 kaydedilir. Klasik yöntem için aynı kameradan, aynı yerden çekilmiş **boş tepsi** fotoğrafı gerekir
 (`veri/ornek/` içinde iki örnek çift var: `ekmekli.jpg`/`bos.jpg` koyu tahta üstünde 7 tam buğday ekmeği,
 `yapisik.jpg`/`yapisik_bos.jpg` siyah tepside birbirine değen 3 ekmek).
+`veri/ornek/turler/` içinde başka ekmek türleri için de birer çift var (simit, pide, poğaça, baget, örgü çörek,
+bazlama, mısır ekmeği, karışık tepsi); örneğin:
+
+```
+python say.py veri/ornek/turler/simit.jpg --bos veri/ornek/turler/simit_bos.jpg
+```
 
 Klasik yöntemin adımlarını (ışık eşleme, renk farkı, maske, boğumdan bölme, sonuç) tek resimde görmek için:
 
