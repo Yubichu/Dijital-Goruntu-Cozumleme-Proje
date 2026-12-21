@@ -62,6 +62,43 @@ def bos_kucult(bos, g):
     return b
 
 
+HIZALA_EN_AZ = 30        # boş tepsiyi oturtmak için en az bu kadar ortak nokta gerekir
+
+
+def bos_hizala(g, b):
+    """Boş tepsi fotoğrafını şimdiki fotoğrafın üstüne oturtur (kamera ya da tepsi biraz oynadıysa).
+
+    Elde tutulan telefonla çekince iki fotoğraf aynı yerden çekilmez; tepsi birkaç santim kayar,
+    fark her yerde büyür. İki fotoğrafta da köşe gibi belirgin noktalar bulunur (ORB) ve eşlenir;
+    eşleşmelerden yanlış olanları atan RANSAC ile bir perspektif dönüşümü (homografi) çıkarılır
+    ve boş tepsi bu dönüşümle şimdiki fotoğrafa çevrilir. Ekmeğin üstündeki noktaların boş
+    tepside karşılığı olmadığı için eşleşmeleri çoğunlukla tepsi ve zeminden gelir.
+    g, b: kucult edilmiş, aynı boyda iki görüntü. Döndürür: (oturtulmuş boş tepsi, ortak nokta sayısı).
+    Yeterli ortak nokta yoksa (çok farklı açı) boş tepsi olduğu gibi döner."""
+    orb = cv2.ORB_create(4000)
+    kb, db = orb.detectAndCompute(cv2.cvtColor(b, cv2.COLOR_BGR2GRAY), None)
+    kg, dg = orb.detectAndCompute(cv2.cvtColor(g, cv2.COLOR_BGR2GRAY), None)
+    if db is None or dg is None:
+        return b, 0
+    eslesme = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True).match(db, dg)
+    if len(eslesme) < HIZALA_EN_AZ:
+        return b, 0
+    pb = np.float32([kb[e.queryIdx].pt for e in eslesme])
+    pg = np.float32([kg[e.trainIdx].pt for e in eslesme])
+    H, uyan = cv2.findHomography(pb, pg, cv2.RANSAC, 4.0)
+    if H is None or int(uyan.sum()) < HIZALA_EN_AZ:
+        return b, 0
+    h, w = g.shape[:2]
+    koseler = np.float32([[0, 0], [w, 0], [w, h], [0, h]]).reshape(-1, 1, 2)
+    if np.abs(cv2.perspectiveTransform(koseler, H) - koseler).max() < 8:
+        return b, int(uyan.sum())   # kamera oynamamış (sabit kamera): çevirmek yalnız bulanıklaştırır
+    oturan = cv2.warpPerspective(b, H, (w, h))
+    # boş tepsi fotoğrafının dışında kalan yer bilinmiyor: orada şimdiki fotoğraf kullanılır (fark 0)
+    disari = cv2.warpPerspective(np.full((h, w), 255, np.uint8), H, (w, h)) == 0
+    oturan[disari] = g[disari]
+    return oturan, int(uyan.sum())
+
+
 def goruntu_oku(yol):
     """Fotoğrafı okur; Windows'ta Türkçe karakterli yollarda da çalışır. Okunamazsa None."""
     try:
@@ -483,7 +520,7 @@ def blok_say(blok, birim_alan):
     return max(parca, alandan)
 
 
-def ekmek_say(goruntu, bos, birim_alan=None, ayrinti=False, kenar_bos=True, maske=None):
+def ekmek_say(goruntu, bos, birim_alan=None, ayrinti=False, kenar_bos=True, maske=None, hizala=False):
     """Fotoğraftaki ekmekleri sayar.
 
     goruntu    : kameranın şimdi çektiği fotoğraf
@@ -494,12 +531,15 @@ def ekmek_say(goruntu, bos, birim_alan=None, ayrinti=False, kenar_bos=True, mask
                  gürültü parçalarını elemek için kullanılır).
     maske      : hazır ekmek maskesi (800 genişlikte). Verilirse ışık eşleme ve maske adımı
                  atlanır; sayaç son güvenilen maskeyi kapanışta böyle sayar.
+    hizala     : True ise boş tepsi önce şimdiki fotoğrafa oturtulur (bos_hizala; elde çekilmiş fotoğraf).
     Döndürür: (sayı, çizim) ya da ayrinti=True ise (sayı, çizim, sözlük)
     """
     if birim_alan is not None and not (np.isfinite(birim_alan) and birim_alan > 0):
         raise ValueError("birim_alan pozitif bir sayı olmalı: " + str(birim_alan))
     g = kucult(goruntu)
     b = bos_kucult(bos, g)
+    if hizala:
+        b = bos_hizala(g, b)[0]
     if maske is None:
         if kenar_bos:
             a = temiz_maske(g, b)

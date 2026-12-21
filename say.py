@@ -37,6 +37,8 @@ if __name__ == "__main__":
     ap.add_argument("foto", help="sayılacak fotoğraf")
     ap.add_argument("--bos", help="boş tepsi fotoğrafı (verilirse klasik yöntemle de sayılır)")
     ap.add_argument("--esik", type=float, default=0.4, help="YOLO güven eşiği (varsayılan 0.4)")
+    ap.add_argument("--hizalama-yok", action="store_false", dest="hizala",
+                    help="boş tepsiyi fotoğrafa oturtma (sabit kamerada gerekmez); varsayılan: oturtulur")
     a = ap.parse_args()
 
     goruntu = klasik_sayim.goruntu_oku(a.foto)
@@ -55,6 +57,12 @@ if __name__ == "__main__":
         bos = klasik_sayim.goruntu_oku(a.bos)
         if bos is None:
             raise SystemExit("Boş tepsi fotoğrafı okunamadı: " + a.bos)
+        if a.hizala:   # elde çekilmiş fotoğrafta tepsi biraz kaymış olabilir: boş tepsi üstüne oturtulur
+            g = klasik_sayim.kucult(goruntu)
+            bos, ortak = klasik_sayim.bos_hizala(g, klasik_sayim.bos_kucult(bos, g))
+            goruntu = g
+            if not ortak:
+                print("Not: iki fotoğrafta yeterli ortak nokta yok; boş tepsi kaydırılmadan kullanıldı")
         sayi, cizim = klasik_sayim.ekmek_say(goruntu, bos)
         if not klasik_sayim.goruntu_yaz(ad + "_klasik.jpg", cizim):
             print("Uyarı: çizim kaydedilemedi:", ad + "_klasik.jpg")

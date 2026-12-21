@@ -175,6 +175,25 @@ Hazır boş tepsi fotoğrafı ve tepsi sınırı komut satırından da verilebil
   ara modeller arasında seçim yaparken de kullanıldı; bazıları YOLO'nun COCO ön-eğitimindeki fotoğraflarla ortak
   olabilir (COCO'da ekmek sınıfı yok).
 
+**Gerçek fotoğraf denemesi** (`veri/gercek/`, evde telefonla çekildi, telefon elde; boş tepsi ve ekmekli tepsi
+ayrı ayrı çekildiği için tepsi iki fotoğrafta birkaç santim kayık):
+
+| Fotoğraf | Gerçek | YOLO | Klasik (boş tepsi oturtularak) | Klasik (oturtmadan) | Yoğunluk ağı |
+|---|---|---|---|---|---|
+| `ust_ekmek.jpg` (tepeden) | 1 | 1 | 1 | 0 | 4 |
+| `yan_ekmek.jpg` (yandan) | 1 | 1 | 1 | 21 | 2 |
+| `ust_bos.jpg`, `yan_bos.jpg` (boş) | 0 | 0 | | | |
+
+```
+python say.py veri/gercek/ust_ekmek.jpg --bos veri/gercek/ust_bos.jpg
+```
+
+`say.py`, boş tepsi fotoğrafını ekmekli fotoğrafın üstüne oturtur (`klasik_sayim.bos_hizala`: iki fotoğrafta
+ORB ile ortak noktalar bulunur, RANSAC ile perspektif dönüşümü hesaplanır). Sabit kamerada buna gerek yoktur
+(tepsi 8 pikselden az kaymışsa dokunulmaz; 210 yapay sahnede 128 yerine 127). Aynı denemenin elde çekilmiş
+videosunda YOLO her karede doğru saydı (boşken 0, ekmek varken 1); alma sayacı ve klasik yöntem görüntü sürekli
+oynadığı için bu videoda kullanılamadı, onlar için kamera sabitlenmelidir. Yoğunluk ağı gerçek fotoğrafta yanılıyor.
+
 Alma sayacı (08), yapay videolarda: tepside fırıncının tarafı biliniyorsa 12 videonun 11'inde,
 çok sıralı rafta 8 videonun 8'inde "net alınan ekmek" (alınan − bırakılan) tam doğru. Gün boyu takip, yan
 yana üç tepsili 8 yapay videoda (24 tepsi; `araclar.cok_tepsi_video` `--tohum 1` ... `--tohum 8`, `--olay 10`):
