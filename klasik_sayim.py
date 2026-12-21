@@ -36,6 +36,9 @@ import numpy as np
 GENISLIK = 800          # bütün hesaplar bu genişliğe küçültülmüş görüntüde yapılır
 KENAR_PAYI = 0.035      # görüntünün kenarından bu oranda şerit: tepsi çerçevesi (ekmek yok)
 EN_KUCUK_ALAN = 800     # bundan küçük bölgeler gürültüdür
+KIRLI_TABAN = 18.0      # kenar şeridindeki bir parçanın kirlilik farkı bu değeri geçerse kirlidir
+KIRLI_KAT = 2.5         # ayrıca parçaların çeyrek değerinin bu katını da geçmelidir (gürültülü görüntü)
+CISIM_DERINLIK = 0.55   # şeride bu orandan derin giren şey ekmek değil, dışarıdan giren cisimdir
 
 
 def kucult(goruntu):
@@ -55,11 +58,52 @@ def kenar_seridi(h, w):
     return m
 
 
+def serit_parcalari(h, w):
+    """Kenar şeridini 50 parçaya böler (üst 16, alt 16, sol 9, sağ 9).
+    Her pikselde parça numarası (0-49), şerit dışında -1. Şerit kalınlığı kenar_seridi ile aynı.
+    Parçalar, şeridin yalnız bir bölümünü kirleten cismi öbür parçalardan ayırmak için."""
+    kx, ky = int(w * KENAR_PAYI), int(h * KENAR_PAYI)
+    p = np.full((h, w), -1, np.int16)
+    xs = np.linspace(0, w, 17).astype(int)             # üst ve alt: 16 parça
+    if ky > 0:
+        for i in range(16):
+            p[:ky, xs[i]:xs[i + 1]] = i
+            p[-ky:, xs[i]:xs[i + 1]] = 16 + i
+    ys = np.linspace(ky, h - ky, 10).astype(int)      # sol ve sağ: 9 parça (köşeler üstte/altta)
+    if kx > 0:
+        for i in range(9):
+            p[ys[i]:ys[i + 1], :kx] = 32 + i
+            p[ys[i]:ys[i + 1], -kx:] = 41 + i
+    return p
+
+
+def kirli_serit(rf):
+    """Kenar şeridinin hangi parçalarına dışarıdan cisim girmiş: True/False piksel maskesi.
+    Her parçanın farkının %99'luk değeri p. Temiz karede p en çok 17, şişede 72, kolda 38 olur.
+    p hem KIRLI_TABAN'ı hem de 50 parçanın çeyrek değerinin KIRLI_KAT katını geçerse parça kirlidir:
+    görüntünün tamamı gürültülüyse bütün parçalar birlikte yükselir, hiçbiri kirli sayılmaz."""
+    h, w = rf.shape
+    parca = serit_parcalari(h, w)
+    serit = parca >= 0
+    if not serit.any():
+        return np.zeros((h, w), bool)
+    p = {i: float(np.percentile(rf[parca == i], 99)) for i in np.unique(parca[serit])}
+    esik = max(KIRLI_TABAN, KIRLI_KAT * float(np.percentile(list(p.values()), 25)))
+    return np.isin(parca, [i for i, deger in p.items() if deger > esik])
+
+
+def _serit_derinligi(h, w):
+    """Kenar şeridinde derinlik: iç sınırda 0, görüntünün en dışında 1 (şeridin içinde kalan yerde 0)."""
+    kx, ky = max(1, int(w * KENAR_PAYI)), max(1, int(h * KENAR_PAYI))
+    y, x = np.mgrid[0:h, 0:w]
+    return np.clip(1 - np.minimum(np.minimum(x, w - 1 - x) / kx, np.minimum(y, h - 1 - y) / ky), 0, 1)
+
+
 # ----------------------------------------------------------------------------------------------
 # 1-2. Işık eşleme
 # ----------------------------------------------------------------------------------------------
 
-def isik_esle(goruntu, bos, adim=4, tur=4, kenar_bos=True):
+def isik_esle(goruntu, bos, adim=4, tur=4, kenar_bos=True, kirli=None):
     """Boş tepsi fotoğrafını, şimdiki fotoğrafın ışığına getirir.
 
     Her renk kanalı için şu model kurulur (log: logaritma):
@@ -73,6 +117,8 @@ def isik_esle(goruntu, bos, adim=4, tur=4, kenar_bos=True):
 
     kenar_bos=False (raf, vitrin: kenarda da ekmek olabilir): bütün piksellerden başlanır ve her
     turda modele en iyi uyan %30'luk kısım (arka plan olması en olası yerler) tutulur.
+    kirli: kenar şeridinde cisim olan pikseller. Verilirse ilk tur o pikseller olmadan kurulur;
+    verilmezse sonuç eskisiyle aynıdır.
     """
     g = goruntu.astype(np.float32) + 1          # log(0) olmasın diye +1
     b = bos.astype(np.float32) + 1
@@ -87,6 +133,10 @@ def isik_esle(goruntu, bos, adim=4, tur=4, kenar_bos=True):
     ort_b = log_b.mean(axis=0)
 
     secili = kenar_seridi(h, w)[::adim, ::adim].ravel()
+    if kirli is not None:
+        temiz = ~kirli[::adim, ::adim].ravel()
+        if temiz.any():                      # bütün şerit kirlenmişse eski seçimde kal
+            secili &= temiz
     if not kenar_bos:
         secili = np.ones_like(secili)
         tur += 2
@@ -161,18 +211,28 @@ def _doldur(maske):
     return temiz
 
 
-def ekmek_maskesi(goruntu, bos_eslenmis, kenar_bos=True):
+def _serit_esigi(rf, serit, kirli=None):
+    """Kenar şeridinden eşik; kirli verilirse yalnız temiz piksellerden öğrenilir."""
+    secili = serit if kirli is None else (serit & ~kirli)
+    if not secili.any():
+        secili = serit                            # temiz piksel kalmadıysa eski yola dön
+    return _esik(rf[secili], 6.0)
+
+
+def ekmek_maskesi(goruntu, bos_eslenmis, kenar_bos=True, kirli=None):
     """Ekmek olan yerler 255, olmayan yerler 0. Ayrıca birleşik fark skorunu da döndürür.
     kenar_bos=False ise eşikler kenar şeridi yerine boş fotoğrafa en çok benzeyen %30'luk
-    kısımdan öğrenilir ve kenar şeridi silinmez."""
+    kısımdan öğrenilir ve kenar şeridi silinmez. kirli verilirse eşik yalnız şeridin temiz
+    pikselinden öğrenilir; verilmezse sonuç eskisiyle aynıdır."""
     h, w = goruntu.shape[:2]
     rf = renk_farki(goruntu, bos_eslenmis)
     serit = kenar_seridi(h, w)
     if not kenar_bos:
         serit = rf <= np.percentile(rf, 30)
+        kirli = None
 
     # Eşikler sabit değil: her fotoğrafta, boş olduğunu bildiğimiz kenar şeridindeki gürültüye göre
-    skor = rf / _esik(rf[serit], 6.0)            # 1'den büyükse eşiği geçmiş
+    skor = rf / _serit_esigi(rf, serit, kirli)   # 1'den büyükse eşiği geçmiş
     skor = cv2.GaussianBlur(skor, (0, 0), 2)
 
     # Histerezis eşikleme: skoru 1.6'yı geçen kesin yerlerden başla, onlara bağlı olup skoru
@@ -196,6 +256,46 @@ def ekmek_maskesi(goruntu, bos_eslenmis, kenar_bos=True):
     maske[golge_maskesi(goruntu, bos_eslenmis) & (skor < 4)] = 0
     maske = cv2.morphologyEx(maske, cv2.MORPH_OPEN, cekirdek, iterations=2)   # kopan ince parçaları sil
     return _doldur(maske), skor
+
+
+def temiz_maske(goruntu, bos):
+    """Şeride girmiş cismi ayıklayarak ekmek maskesi (ikisi de kucult edilmiş görüntü).
+
+    Şerit 50 parçaya bölünür; farkı temiz parçalardan sıçrayan parça kirlidir. Işık eşleme ve
+    maske, kirli parçalar kullanılmadan yeniden kurulur (cisim ışık eşlemesini kaydırmasın).
+    Şeride derin giren bir cisim bulunmazsa sonuç isik_esle + ekmek_maskesi ile birebir aynıdır.
+    Döndürür: maske, skor, bos_eslenmis, yabanci, kirli_oran, esik.
+
+    yabanci: maskenin dışarıdan giren cisme ait parçası. Tepsinin kenarına taşan ekmek de şeridi
+    kirletir ama sığ girer (ölçülen en çok 0,43); şişe ve kol derin girer (0,64 - 1,00). Şeride
+    CISIM_DERINLIK'ten derin giren bağlı bölge cisimdir. Cisim bir ekmeğe değiyorsa ikisi tek
+    bölgedir; bu beklenen durumdur. Yalnız maske > 0 pikselleri döner."""
+    h, w = goruntu.shape[:2]
+    serit = kenar_seridi(h, w)
+    yabanci = np.zeros((h, w), bool)
+    b_eslenmis = ilk_eslenmis = isik_esle(goruntu, bos)
+    kirli = kirli_serit(renk_farki(goruntu, b_eslenmis))
+    cisim_var = False
+    if kirli.any():
+        # cisim ışık eşlemesini de kaydırmış olabilir: temiz parçalarla yeniden eşle
+        b_eslenmis = isik_esle(goruntu, bos, kirli=kirli)
+        kirli = kirli | kirli_serit(renk_farki(goruntu, b_eslenmis))
+        maske, skor = ekmek_maskesi(goruntu, b_eslenmis, kirli=kirli)
+        giren = kirli & (skor > 1)               # şeritte cismin (ya da taşan ekmeğin) kendisi
+        # 3x3 genişletme: maske ile şerit arasında morfolojiden kalan boşluk bağlantıyı koparmasın
+        bag = cv2.dilate(((maske > 0) | giren).astype(np.uint8), np.ones((3, 3), np.uint8))
+        _, etiket = cv2.connectedComponents(bag)
+        derinlik = _serit_derinligi(h, w)
+        for i in np.unique(etiket[giren]):
+            if np.percentile(derinlik[giren & (etiket == i)], 98) > CISIM_DERINLIK:
+                cisim_var = True
+                yabanci |= (maske > 0) & (etiket == i)
+    if not cisim_var:                            # cisim yok: ilk eşleme ve bütün şerit kullanılır
+        b_eslenmis, kirli = ilk_eslenmis, np.zeros((h, w), bool)
+        maske, skor = ekmek_maskesi(goruntu, b_eslenmis)
+    return {"maske": maske, "skor": skor, "bos_eslenmis": b_eslenmis, "yabanci": yabanci,
+            "kirli_oran": float(kirli.sum()) / max(int(serit.sum()), 1),
+            "esik": float(_serit_esigi(renk_farki(goruntu, b_eslenmis), serit, kirli))}
 
 
 # ----------------------------------------------------------------------------------------------
@@ -335,7 +435,7 @@ def blok_say(blok, birim_alan):
     return max(parca, alandan)
 
 
-def ekmek_say(goruntu, bos, birim_alan=None, ayrinti=False, kenar_bos=True):
+def ekmek_say(goruntu, bos, birim_alan=None, ayrinti=False, kenar_bos=True, maske=None):
     """Fotoğraftaki ekmekleri sayar.
 
     goruntu    : kameranın şimdi çektiği fotoğraf
@@ -344,12 +444,24 @@ def ekmek_say(goruntu, bos, birim_alan=None, ayrinti=False, kenar_bos=True):
     birim_alan : bir ekmeğin 800 piksel genişlikteki görüntüdeki alanı (birim_alan_olc ile).
                  None ise yalnız boğumdan bölme kullanılır (fotoğraftan tahmin edilen alan yalnız
                  gürültü parçalarını elemek için kullanılır).
+    maske      : hazır ekmek maskesi (800 genişlikte). Verilirse ışık eşleme ve maske adımı
+                 atlanır; sayaç son güvenilen maskeyi kapanışta böyle sayar.
     Döndürür: (sayı, çizim) ya da ayrinti=True ise (sayı, çizim, sözlük)
     """
     g = kucult(goruntu)
     b = kucult(bos)
-    b_eslenmis = isik_esle(g, b, kenar_bos=kenar_bos)
-    maske, skor = ekmek_maskesi(g, b_eslenmis, kenar_bos)
+    if maske is None:
+        if kenar_bos:
+            a = temiz_maske(g, b)
+            maske = a["maske"].copy()
+            maske[a["yabanci"]] = 0            # cismin altındaki bilinmeyen yer ekmek sayılmaz
+            skor, b_eslenmis = a["skor"], a["bos_eslenmis"]
+        else:
+            b_eslenmis = isik_esle(g, b, kenar_bos=False)
+            maske, skor = ekmek_maskesi(g, b_eslenmis, False)
+    else:
+        skor = None
+        b_eslenmis = None
     bloklar, etiket = bloklari_bul(maske)
 
     kalibreli = birim_alan is not None
@@ -398,6 +510,8 @@ def birim_alan_olc(goruntu, bos, adet):
     """Kurulum: tepsiye birbirine DEĞMEYEN 'adet' tane ekmek konup çekilen fotoğraftan
     bir ekmeğin ortalama alanını ölçer. Her ekmek türü için bir kez yapılır."""
     g = kucult(goruntu)
-    maske, skor = ekmek_maskesi(g, isik_esle(g, kucult(bos)))
+    a = temiz_maske(g, kucult(bos))
+    maske = a["maske"].copy()
+    maske[a["yabanci"]] = 0
     bloklar, _ = bloklari_bul(maske)
     return float(sum(b["alan"] for b in bloklar)) / adet

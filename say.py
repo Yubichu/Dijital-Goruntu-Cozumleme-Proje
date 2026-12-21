@@ -3,7 +3,7 @@
 Eğitilmiş model (YOLO) ile:
     python say.py veri/raf_10.jpg
 
-Klasik yöntemle de (aynı kameradan çekilmiş boş tepsi fotoğrafı gerekir):
+Klasik yöntemle ve kendi yoğunluk ağımızla da (aynı kameradan çekilmiş boş tepsi fotoğrafı gerekir):
     python say.py veri/ornek/ekmekli.jpg --bos veri/ornek/bos.jpg
 
 Çizilmiş sonuçlar fotoğrafın yanına "_yolo.jpg" ve "_klasik.jpg" ekiyle yazılır.
@@ -55,3 +55,7 @@ if __name__ == "__main__":
         sayi, cizim = klasik_sayim.ekmek_say(goruntu, bos)
         cv2.imwrite(ad + "_klasik.jpg", cizim)
         print("Klasik:", sayi, "ekmek  ->", ad + "_klasik.jpg")
+
+        from ag.cikarim import ekmek_say_ag      # kendi yoğunluk ağımız (ag/), torch gerekir
+        from ag.model import model_yukle
+        print("Yoğunluk ağı:", ekmek_say_ag(goruntu, bos, model_yukle()), "ekmek")

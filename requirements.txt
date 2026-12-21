@@ -4,3 +4,4 @@ matplotlib>=3.8
 pandas>=2.0
 ultralytics>=8.3      # 7. aşamadaki eğitilmiş model (YOLO); PyTorch'u da kurar
 jupyter               # notebook'ları açıp çalıştırmak için
+torch>=2.4             # kendi yoğunluk ağımız (ag/); işlemci sürümü yeterli

@@ -42,7 +42,7 @@ Arka arkaya birkaç sıra dizilen raflar için 'serit' modu: bkz. SeritSayaci.
 import cv2
 import numpy as np
 
-from klasik_sayim import kucult, isik_esle, ekmek_maskesi, bloklari_bul, birim_alan_tahmin
+from klasik_sayim import EN_KUCUK_ALAN, kucult, temiz_maske, bloklari_bul, birim_alan_tahmin, ekmek_say
 
 HAREKET_GENISLIK = 320      # hareket takibi bu genişlikte yapılır (hızlı)
 HAREKET_ESIGI = 0.15        # göreli renk farkı bunu geçerse piksel "değişti"
@@ -53,6 +53,7 @@ TARAF_BANDI = 0.08          # kolun girdiği tarafa bakılan bant: görüntü ke
 KENAR_ESIGI = 0.02          # kenar şeridinin bu oranı değiştiyse kol oradan giriyor
 EL_BEKLEME = 10             # kol kenarda görünse de bu kadar kare (2 s) kıpırtı yoksa beklemeyi bırak
 FIRINCI_ADET = 3            # bir seferde bu kadar ve daha çok ekmek geldiyse fırıncı ekledi
+ACILIS_ESIGI = 30.0         # açılışta maske eşiği bunu geçerse ekmekler eksik görünüyor olabilir
 
 
 def _kucuk(kare):
@@ -88,6 +89,8 @@ def parca_adet(oran, solidity):
 def maske_farki(onceki, simdiki, birim_alan, kalinlik=None):
     """İki ekmek maskesi arasındaki farkı bölgelere ayırır.
     Döndürür: (giden, gelen); ikisi de [(alan, oran, solidity, adet), ...] listesi."""
+    if birim_alan is None or not np.isfinite(birim_alan) or birim_alan <= 0:
+        return [], []                        # alan bilinmeden bölme yapılamaz (sonsuz oran olmasın)
     yaricap = np.sqrt(birim_alan / np.pi)
     if kalinlik is None:
         kalinlik = max(5, int(0.35 * yaricap)) | 1      # bu kalınlıktan ince değişimler itmedir
@@ -133,7 +136,8 @@ def el_var(kucuk, son_sakin, bos_kucuk=None):
 class AlmaSayaci:
     """Video karelerini sırayla alır, alma / bırakma / ekleme olaylarını çıkarır."""
 
-    def __init__(self, bos, birim_alan=None, baslangic_adet=None, firinci_tarafi="ust", fps=5):
+    def __init__(self, bos, birim_alan=None, baslangic_adet=None, firinci_tarafi="ust", fps=5,
+                 iade_suresi=None):
         """bos           : boş tepsi fotoğrafı (aynı kamera)
         birim_alan     : bir ekmeğin alanı (klasik_sayim.birim_alan_olc ile ölçülmüş), ya da
         baslangic_adet : açılışta tepsideki ekmek sayısı (fırıncı girer); birim alan ilk sakin
@@ -142,7 +146,11 @@ class AlmaSayaci:
         firinci_tarafi: fırıncının kolunun görüntüye girdiği kenar ("ust", "alt", "sol", "sag").
                         Müşteri tezgâhın önünden, fırıncı arkasından uzanır. Kol bu kenardan girdiyse
                         gelen ekmekler "eklendi" sayılır, müşterinin sayacına dokunulmaz.
-                        None: taraf bilinmiyor, bir seferde FIRINCI_ADET ve fazlası fırıncı sayılır."""
+                        None: taraf bilinmiyor, bir seferde FIRINCI_ADET ve fazlası fırıncı sayılır.
+                        Ekmeği müşteriye tezgâhtarın verdiği fırında None kullanılır: satış da ekleme de
+                        aynı taraftan yapılır, kolun yönü bir şey söylemez.
+        iade_suresi   : saniye. Gelen ekmek, ancak bu süre içinde alınmış bir ekmek varsa "birakildi"
+                        sayılır; daha sonra gelen "eklendi" olur. None: süre sınırı yok."""
         self.bos = kucult(bos)
         self._bos_kucuk = _kucuk(bos)
         self.birim_alan = birim_alan
@@ -158,6 +166,8 @@ class AlmaSayaci:
         self.son_kenar_puani = {}                # son olayda kenarların aldığı puan (inceleme için)
         self.olaylar = []                        # (kare_no, tip, adet)
         self.fps = fps
+        self.iade_suresi = iade_suresi
+        self._alim_kareleri = []                 # açık alımların kare numaraları (iade süresi için)
         self._kare_no = -1
         self._onceki_gri = None
         self._sakin_sayisi = 0
@@ -168,36 +178,126 @@ class AlmaSayaci:
         self._tekler = []                        # tek ekmeklik olaylarda ölçülen alanlar
         self._acik_alim = 0                      # alınmış ama henüz geri bırakılmamış ekmek
         self.durum = "BASLANGIC"
+        self._ayrinti = None                     # son karenin temiz_maske sözlüğü
+        self._belirsiz = None                    # altı görülmemiş (cisim örtmüş) pikseller
+        self._cisim_vardi = False                # son güvenilen karede kenarda cisim var mıydı
+        self._ertelenen = None                   # cisim gelirken kaybolan, kararı ertelenen ekmek pikselleri
+        self._son_esik = None                    # son güvenilen karenin eşiği
+        self._birim_sabit = birim_alan is not None   # kurucuya verildi: açılıştan öğrenilmez
+        self._birim_kesin = False                # birim alan açılıştan kesin öğrenildi mi
+        self._kare_kabul = True                  # bu kare son durgun kare olarak saklanabilir mi
+        self.uyari = None                        # kenarda cisim / sayım dondu bilgisi
 
     # -- yardımcılar --------------------------------------------------------------------------
     def maske(self, kare):
-        """Karedeki ekmek maskesi (boş tepsiyle fark, klasik_sayim)."""
+        """Karedeki ekmek maskesi (boş tepsiyle fark, klasik_sayim).
+        Ayrıntı (yabancı cisim, kirlilik oranı, eşik) self._ayrinti'ya konur."""
         g = kucult(kare)
-        return ekmek_maskesi(g, isik_esle(g, self.bos))
+        self._ayrinti = temiz_maske(g, self.bos)
+        return self._ayrinti["maske"], self._ayrinti["skor"]
+
+    def _birim_ogren(self, onceki, cek):
+        """Birim alanı öğren. baslangic_adet verilmişse kesin değer, belirsiz piksel kalmadığı
+        ilk güvenilir karede: olaydan önceki maskenin alanı / o andaki stok. Belirsiz piksel
+        varken (ya da stok/alan 0 iken) tahmin yolu geçici değer verir; kesin değer onu değiştirir.
+        Kurucuya verilmiş alan burada değişmez (_birim_guncelle onu da günceller)."""
+        if self._birim_sabit or self._birim_kesin:
+            return
+        belirsiz = bool(self._belirsiz is not None and self._belirsiz.any())
+        if self.baslangic_adet and not belirsiz:
+            stok = (self.baslangic_adet - self.alinan + self.birakilan
+                    + self.eklenen - self.firinci_aldi)
+            alan = int((onceki > 0).sum())
+            if stok > 0 and alan > 0:
+                self.birim_alan = alan / float(stok)
+                self._birim_kesin = True
+                return
+        if self.birim_alan is None:
+            bloklar, _ = bloklari_bul(cek, self._ayrinti["skor"])
+            tahmin = birim_alan_tahmin(bloklar)
+            if tahmin is None and bloklar:
+                tahmin = float(np.median([b["alan"] for b in bloklar]))
+            if tahmin is not None:
+                self.birim_alan = tahmin
 
     def _degisim(self, kare):
         """Son durgun kareye göre kaç ekmek gitti, kaç ekmek geldi. İlk durgun karede None döner.
         (SeritSayaci bu fonksiyonu kendi yöntemiyle değiştirir.)"""
-        m, skor = self.maske(kare)
-        cek = m
-        if self.birim_alan is None and self.baslangic_adet:
-            self.birim_alan = (m > 0).sum() / float(self.baslangic_adet)
-        if self.birim_alan is None:
-            bloklar, _ = bloklari_bul(m, skor)
-            self.birim_alan = birim_alan_tahmin(bloklar)
-            if self.birim_alan is None and bloklar:
-                self.birim_alan = float(np.median([b["alan"] for b in bloklar]))
-        onceki = self._son_maske
-        self._son_maske = cek
-        if onceki is None or self.birim_alan is None:
+        m, _ = self.maske(kare)
+        a = self._ayrinti
+        oran = a["kirli_oran"]
+        kirli_var = oran > 0
+        esik = a["esik"]
+
+        # Güven: bütün kenar örtülünce (kirli_oran > 0.5) ya da eşik son güvenilen eşiğe göre
+        # sıçrayınca kare güvenilmez. Cisim varken eşik en çok 1.3 katına çıkar; cisim bütün
+        # kenarı örtünce kirli parça ayırt edilemez ve eşik 2.5 kattan fazla sıçrar.
+        guvenilmez = oran > 0.5
+        if self._son_esik is not None:
+            guvenilmez |= esik > max(12.0, (1.3 if kirli_var else 2.5) * self._son_esik)
+        elif kirli_var:
+            guvenilmez |= esik > ACILIS_ESIGI     # karşılaştıracak eski eşik yok
+        if kirli_var and self._son_maske is not None and self._son_maske.any():
+            # kenarda cisim varken bütün ekmekler bir anda kaybolduysa satış değil, örtülme olabilir
+            guvenilmez |= not ((a["maske"] > 0) & ~a["yabanci"]).any()
+        if guvenilmez:
+            # sayım donar: son güvenilen maske, kare, birim alan ve eşik değişmez
+            self.uyari = "kenar örtülü, sayım donduruldu"
+            self._kare_kabul = False
             return None
+        yabanci = a["yabanci"]
+        self.uyari = "kenarda cisim var, sayım sürüyor" if yabanci.any() else None
+        onceki = self._son_maske
+        if onceki is None:                       # açılış karesi
+            cek = m.copy()
+            cek[yabanci] = 0                     # cismin altı görünmüyor
+            adet = self.baslangic_adet or 0
+            if adet and ((cek > 0).sum() < EN_KUCUK_ALAN * adet or
+                         (esik > ACILIS_ESIGI and ekmek_say(kare, self.bos, maske=cek)[0] < adet)):
+                # girilen sayı kadar ekmek görünmüyor: bu kareden öğrenilen birim alan çok küçük çıkar
+                self.uyari = "açılışta ekmekler görülemiyor, sayım bekliyor"
+                self._kare_kabul = False
+                return None
+            self._belirsiz = yabanci.copy()
+            self._cisim_vardi = bool(yabanci.any())
+            self._son_maske = cek
+            self._son_esik = esik               # açılış kabul edildi: güvenilen eşik
+            self._birim_ogren(cek, cek)
+            return None
+
+        # önceki karede altı görülmeyen, şimdi açığa çıkan pikselleri olaysız benimse
+        if self._belirsiz is None:
+            self._belirsiz = np.zeros_like(yabanci)
+        cikan = self._belirsiz & ~yabanci
+        if cikan.any():
+            onceki = onceki.copy()
+            onceki[cikan] = m[cikan]
+        self._belirsiz = self._belirsiz & yabanci
+
+        cek = m.copy()
+        cek[yabanci] = onceki[yabanci]           # cismin altında önceki değer taşınır
+        if yabanci.any():
+            # tepsi renginde bir cisim (bez) ekmeği örtünce orası boş tepsi gibi görünür: cismin geldiği
+            # karede kaybolan ekmeğe cisim çekilene kadar karar verilmez, gerçekten gittiyse o zaman yazılır
+            if not self._cisim_vardi:
+                self._ertelenen = (onceki > 0) & (cek == 0)
+            if self._ertelenen is not None:
+                cek[self._ertelenen] = onceki[self._ertelenen]
+        self._cisim_vardi = bool(yabanci.any())
+        # cismin altındaki değişim görülmez; cisim çekilince önceki maskeyle fark olarak ortaya çıkar
+        self._son_maske = cek
+        self._son_esik = esik                   # güvenilen (sayım yapılan) karenin eşiği
+
+        self._birim_ogren(onceki, cek)
         giden_p, gelen_p = maske_farki(onceki, cek, self.birim_alan)
         self._birim_guncelle(giden_p + gelen_p)
         return sum(p[3] for p in giden_p), sum(p[3] for p in gelen_p)
 
     def _yeni_sakin(self, kare):
+        self._kare_kabul = True
         d = self._degisim(kare)
-        self._son_sakin_kare = kare
+        if self._kare_kabul:
+            self._son_sakin_kare = kare
         if d is None:
             return []
         giden, gelen = d
@@ -234,14 +334,20 @@ class AlmaSayaci:
                 self.alinan += giden
                 self.sayac += giden
                 self._acik_alim += giden
+                self._alim_kareleri += [self._kare_no] * giden
                 yeni.append((self._kare_no, "alindi", giden))
             if gelen:
+                if self.iade_suresi is not None:     # süresi geçen alımlar artık geri bırakılamaz
+                    en_eski = self._kare_no - self.iade_suresi * self.fps
+                    self._alim_kareleri = [k for k in self._alim_kareleri if k >= en_eski]
+                    self._acik_alim = len(self._alim_kareleri)
                 # müşteri ancak daha önce alınmış bir ekmeği geri bırakabilir; fazlası "eklendi"
                 geri = min(gelen, self._acik_alim)
                 if geri:
                     self.birakilan += geri
                     self.sayac -= geri
                     self._acik_alim -= geri
+                    del self._alim_kareleri[-geri:]
                     yeni.append((self._kare_no, "birakildi", geri))
                 if gelen > geri:
                     self.eklenen += gelen - geri
@@ -327,6 +433,10 @@ class AlmaSayaci:
             self._giris = None
             self._kenar_kayitlari = []
             return yeni
+        if not self._kare_kabul and self._son_maske is None and self._sakin_sayisi % EL_BEKLEME == 0:
+            # açılış karesi kabul edilmemişti: sahne kıpırdamadan düzelmiş olabilir (ışık), yeniden dene
+            self._son_sakin_gri = gri
+            return self._yeni_sakin(kare)
         return []
 
     def ozet(self):
@@ -429,6 +539,7 @@ if __name__ == "__main__":
     ap.add_argument("--baslangic", type=int, help="açılışta tepsideki ekmek sayısı")
     ap.add_argument("--birim-alan", type=float, help="bir ekmeğin alanı (klasik_sayim.birim_alan_olc)")
     ap.add_argument("--firinci", default="ust", help="fırıncının kolunun girdiği kenar: ust/alt/sol/sag/yok")
+    ap.add_argument("--iade-suresi", type=float, help="geri bırakma en çok kaç saniye sonra olabilir")
     ap.add_argument("--hiz", type=float, default=5, help="saniyede işlenecek kare (varsayılan 5)")
     ap.add_argument("--goster", action="store_true", help="pencerede göster (q: çık)")
     ap.add_argument("--kayit", default="olaylar.csv", help="olayların yazılacağı CSV")
@@ -442,7 +553,8 @@ if __name__ == "__main__":
     fps = kamera.get(cv2.CAP_PROP_FPS) or 30
     atla = max(1, int(round(fps / a.hiz)))
     sayac = AlmaSayaci(bos, birim_alan=a.birim_alan, baslangic_adet=a.baslangic,
-                       firinci_tarafi=None if a.firinci == "yok" else a.firinci, fps=a.hiz)
+                       firinci_tarafi=None if a.firinci == "yok" else a.firinci, fps=a.hiz,
+                       iade_suresi=a.iade_suresi)
     with open(a.kayit, "w", newline="") as f:
         yaz = csv.writer(f)
         yaz.writerow(["saniye", "olay", "adet", "net_alinan"])

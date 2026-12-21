@@ -3,11 +3,15 @@
     python kamera.py              # bilgisayarın kamerası (0 numaralı)
     python kamera.py --kaynak 1   # ikinci kamera (ör. USB kamera)
     python kamera.py --kaynak video.mp4
+    python kamera.py --bos bos.jpg            # hazır boş tepsi fotoğrafı, klasik kip
+    python kamera.py --roi 100,80,500,350     # tepsi sınırı: x,y,w,h
 
 Pencerede tuşlar:
     m : yöntem değiştir (YOLO <-> klasik)
+    a : klasik <-> yoğunluk ağı (kendi eğittiğimiz ağ; o da boş tepsi fotoğrafı ister)
     b : şu anki kareyi "boş tepsi" olarak kaydet (klasik yöntem bunu ister)
     k : bir ekmeğin boyunu ölç (klasik yöntem; isteğe bağlı ama yapışık ekmekleri daha iyi sayar)
+    r : tepsi sınırını (ROI) seç; seçim boş bırakılırsa tüm kare sayılır
     s : ekrandaki görüntüyü dosyaya kaydet
     q : çık (Esc ya da pencerenin X düğmesi de olur)
 
@@ -15,6 +19,10 @@ Klasik yöntem, boş tepsiyle karşılaştırarak saydığı için kamera
 sabit durmalı: önce tepsi boşken "b"ye basın, sonra ekmekleri koyun.
 Daha iyi sayım için: "b"den sonra tepsiye birbirine DEĞMEYEN birkaç ekmek koyup "k"ya basın;
 bir ekmeğin alanı ölçülür ve yapışık/üst üste ekmekler bu alana göre de sayılır.
+
+Tepsi sınırı: sayım yalnız seçilen dikdörtgenin içinde yapılır (el, kol ve müşteri
+dışarıda kalır). Hareketsizlik kilidi: sınırın içinde hareket varken sayı yenilenmez,
+ekranda son güvenilir sayı kalır; görüntü 15 kare sakin kalınca bir kez yeniden sayılır.
 """
 
 import argparse
@@ -23,14 +31,44 @@ from collections import deque
 import cv2
 import numpy as np
 
+import hareket
 import klasik_sayim
 from say import MODEL
+
+model = None            # YOLO modeli ilk gerektiğinde yüklenir
+yolo_yok = False        # ultralytics kurulu değilse bir daha denenmez
 
 
 def yaz(goruntu, metin, satir):
     """Görüntünün üstündeki siyah şeride beyaz yazı yazar."""
     y = 35 + 35 * satir
     cv2.putText(goruntu, metin, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
+
+
+def yolo_model():
+    """YOLO modelini ilk gerektiğinde yükler; ultralytics yoksa None döner."""
+    global model, yolo_yok
+    if model is None and not yolo_yok:
+        try:
+            from ultralytics import YOLO
+            model = YOLO(MODEL)
+        except ImportError:
+            yolo_yok = True
+            print("ultralytics kurulu değil; klasik yöntem kullanılacak.")
+    return model
+
+
+ag = None               # yoğunluk ağı ilk gerektiğinde yüklenir
+
+
+def ag_say(kare, bos):
+    """Kareyi kendi eğittiğimiz yoğunluk ağıyla sayar (ağ, görüntü + boş tepsi ister)."""
+    global ag
+    from ag.cikarim import ekmek_say_ag
+    from ag.model import model_yukle
+    if ag is None:
+        ag = model_yukle()               # modeller/yogunluk_agi.pt, işlemcide çalışır
+    return ekmek_say_ag(kare, bos, ag)
 
 
 def yolo_ciz(model, kare, esik):
@@ -42,46 +80,111 @@ def yolo_ciz(model, kare, esik):
     return len(sonuc.boxes), cizim
 
 
+def roi_kirp(goruntu, roi):
+    """Görüntüyü tepsi dikdörtgenine kırpar (roi yoksa tüm kare)."""
+    if roi is None:
+        return goruntu
+    h, w = goruntu.shape[:2]
+    x, y, bw, bh = roi
+    x, y = max(0, x), max(0, y)
+    return goruntu[y:min(y + bh, h), x:min(x + bw, w)]
+
+
+def roi_coz(metin):
+    """'x,y,w,h' metnini dört sayıya çevirir."""
+    try:
+        x, y, w, h = [int(v) for v in metin.split(",")]
+    except ValueError:
+        raise SystemExit("--roi x,y,w,h biçiminde olmalı: " + metin)
+    return (x, y, w, h)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Kameradan canlı ekmek sayımı.")
     ap.add_argument("--kaynak", default="0", help="kamera numarası ya da video dosyası (varsayılan 0)")
     ap.add_argument("--esik", type=float, default=0.4, help="YOLO güven eşiği (varsayılan 0.4)")
+    ap.add_argument("--bos", help="boş tepsi fotoğrafı (dosyadan yüklenir, klasik yönteme geçilir)")
+    ap.add_argument("--roi", help="tepsi dikdörtgeni x,y,w,h (varsayılan tüm kare)")
     a = ap.parse_args()
 
-    from ultralytics import YOLO
-    model = YOLO(MODEL)
+    roi = roi_coz(a.roi) if a.roi else None
+    bos = None
+    if a.bos:
+        bos = cv2.imread(a.bos)
+        if bos is None:
+            raise SystemExit("Boş tepsi fotoğrafı okunamadı: " + a.bos)
 
     kaynak = int(a.kaynak) if a.kaynak.isdigit() else a.kaynak
     kamera = cv2.VideoCapture(kaynak)
     if not kamera.isOpened():
         raise SystemExit("Kamera/video açılamadı: " + str(a.kaynak))
 
-    yontem = "YOLO"
-    bos = None
+    yontem = "Klasik" if bos is not None else "YOLO"     # boş tepsi verildiyse klasik
     birim_alan = None               # bir ekmeğin alanı ("k" ile ölçülür)
-    son_sayilar = deque(maxlen=5)   # sayı titremesin diye son 5 karenin ortancası gösterilir
+    son_sayilar = deque(maxlen=5)   # sayı titremesin diye son 5 sayımın ortancası gösterilir
+    kilit = hareket.HareketKilidi()
+    onceki_sakin = False            # kilit her sakin karede True der; sayım yalnız ilk sakin karede
+    son_cizim = None                # klasik yöntemin son çizimi (görüntü sakin kaldıkça gösterilir)
     kayit_no = 0
 
     while True:
         tamam, kare = kamera.read()
         if not tamam:
             break
+        if bos is not None and bos.shape != kare.shape:
+            bos = cv2.resize(bos, (kare.shape[1], kare.shape[0]))   # dosyadan gelen boş tepsi
 
+        kare_roi = roi_kirp(kare, roi)
+        hareket_var = False
         if yontem == "YOLO":
-            sayi, cizim = yolo_ciz(model, kare, a.esik)
-        elif bos is None:
-            sayi, cizim = None, kare.copy()
-        else:
-            sayi, cizim = klasik_sayim.ekmek_say(kare, bos, birim_alan)
+            m = yolo_model()
+            if m is not None:
+                sayi, cizim_roi = yolo_ciz(m, kare_roi, a.esik)
+                son_sayilar.append(sayi)
+            else:
+                yontem = "Klasik"       # ultralytics yok: klasik devam
+                son_sayilar.clear()
+                kilit.sifirla()
+                onceki_sakin = False
+        if yontem in ("Klasik", "Ag"):
+            if bos is None:
+                son_sayilar.clear()
+                cizim_roi = kare_roi.copy()
+            else:
+                bos_roi = roi_kirp(bos, roi)
+                sakin = kilit.guncelle(kare_roi)
+                hareket_var = not sakin
+                if not sakin or yontem != "Klasik":
+                    son_cizim = None
+                if sakin and not onceki_sakin:      # görüntü yeni sakinleşti: yeniden say
+                    if yontem == "Ag":
+                        sayi = ag_say(kare_roi, bos_roi)
+                    else:
+                        sayi, cizim_k = klasik_sayim.ekmek_say(kare_roi, bos_roi, birim_alan)
+                        # klasik çizim 800 piksel genişlikte: kare boyuna geri getir
+                        son_cizim = cv2.resize(cizim_k, (kare_roi.shape[1], kare_roi.shape[0]))
+                    son_sayilar.append(sayi)
+                onceki_sakin = sakin
+                cizim_roi = son_cizim.copy() if son_cizim is not None else kare_roi.copy()
+
+        if roi is None:
+            cizim = cizim_roi
+        else:                                   # kırpılmış çizimi tam kareye geri yapıştır
+            cizim = kare.copy()
+            x, y = max(0, roi[0]), max(0, roi[1])
+            ch, cw = cizim_roi.shape[:2]
+            cv2.rectangle(cizim, (x, y), (x + cw, y + ch), (255, 255, 0), 2)
+            cizim[y:y + ch, x:x + cw] = cizim_roi
 
         cv2.rectangle(cizim, (0, 0), (cizim.shape[1], 85), (0, 0, 0), -1)   # yazılar için siyah şerit
-        if sayi is None:
-            son_sayilar.clear()
+        goster = int(np.median(son_sayilar)) if son_sayilar else None
+        if hareket_var:
+            yaz(cizim, "hareket var, bekleniyor - son sayi: " + (str(goster) if goster is not None else "-"), 0)
+        elif goster is None:
             yaz(cizim, "Klasik: once tepsi bosken 'b'ye basin", 0)
         else:
-            son_sayilar.append(sayi)
-            yaz(cizim, yontem + " - ekmek sayisi: " + str(int(np.median(son_sayilar))), 0)
-        yaz(cizim, "m: yontem  b: bos tepsi  k: ekmek boyu  s: kaydet  q: cik", 1)
+            yaz(cizim, yontem + " - ekmek sayisi: " + str(goster), 0)
+        yaz(cizim, "m:yolo a:ag b:bos k:boy r:tepsi s:kaydet q:cik", 1)
 
         cv2.imshow("Ekmek sayaci", cizim)
         tus = cv2.waitKey(1) & 0xFF
@@ -94,18 +197,41 @@ if __name__ == "__main__":
         if tus == ord("m"):
             yontem = "Klasik" if yontem == "YOLO" else "YOLO"
             son_sayilar.clear()
+            kilit.sifirla()
+            onceki_sakin = False
+        if tus == ord("a"):
+            yontem = "Klasik" if yontem == "Ag" else "Ag"
+            son_sayilar.clear()
+            kilit.sifirla()
+            onceki_sakin = False
         if tus == ord("b"):
             bos = kare.copy()
             birim_alan = None
             yontem = "Klasik"
             son_sayilar.clear()
+            kilit.sifirla()
+            onceki_sakin = False
             print("Bos tepsi kaydedildi, klasik yonteme gecildi.")
         if tus == ord("k") and bos is not None:
             # tepsideki ekmekler birbirine değmiyorsa her ayrı leke bir ekmektir
-            adet, _ = klasik_sayim.ekmek_say(kare, bos)
+            adet, _ = klasik_sayim.ekmek_say(kare_roi, roi_kirp(bos, roi))
             if adet > 0:
-                birim_alan = klasik_sayim.birim_alan_olc(kare, bos, adet)
+                birim_alan = klasik_sayim.birim_alan_olc(kare_roi, roi_kirp(bos, roi), adet)
                 print("Bir ekmegin alani olculdu:", adet, "ekmekten", int(birim_alan), "piksel")
+        if tus == ord("r"):
+            # tepsi dikdörtgenini fareyle seç; boş bırakılırsa tüm kare sayılır
+            secim = cv2.selectROI("Tepsi sec", kare, showCrosshair=False)
+            try:
+                cv2.destroyWindow("Tepsi sec")
+            except cv2.error:
+                pass
+            x, y, w, h = [int(v) for v in secim]
+            roi = (x, y, w, h) if w > 0 and h > 0 else None
+            birim_alan = None
+            son_sayilar.clear()
+            kilit.sifirla()
+            onceki_sakin = False
+            print("Tepsi siniri:", roi if roi is not None else "tum kare")
         if tus == ord("s"):
             kayit_no += 1
             ad = "kamera_" + str(kayit_no) + ".jpg"
