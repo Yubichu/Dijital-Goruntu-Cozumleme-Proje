@@ -10,35 +10,39 @@ import olay_defteri
 
 
 def gunluk_ozet(satirlar, gun, kapanis_saati="20:00"):
-    """Bir günün tür bazında satış, iade, ekleme, fire, kalan ve toplanan sayıları."""
+    """Bir günün tür bazında satış, iade, ekleme, fire, kalan ve toplanan sayıları.
+
+    Kapanış saatinden önceki hareketler günün satışıdır. Kapanıştan sonra (ve tam kapanış saatinde)
+    tepsiden giden ekmek (satis ya da fire diye yazılmış olsa da) 'toplanan'dır; o saatten sonra
+    geri konan ekmek toplanandan düşülür. kalan = kapanış saatindeki stok (toplamadan önce).
+    Program gün içinde yeniden başlatılırsa yeni açılış, önceki kapanış sayımının yerine geçer."""
     gun_satirlari = sorted((s for s in satirlar if s["zaman"][:10] == gun),
                            key=lambda s: s["zaman"])
     sonuc = {}
+    son_kapanis = {}                           # bölge -> o oturumun kapanış sayımı
     for s in gun_satirlari:
         tur = s["tur"]
         o = sonuc.setdefault(tur, {"satis": 0, "iade": 0, "ekleme": 0, "fire": 0,
                                    "acilis": 0, "toplanan": 0, "bolgeler": {}})
         adet = int(s["adet"])
+        kapanistan_sonra = s["zaman"][11:16] >= kapanis_saati
+        if s["olay"] == "kapanis":
+            son_kapanis[s["bolge"]] = adet
+            continue
         if s["olay"] == "acilis":
-            o["acilis"] += adet
-        elif s["olay"] == "ekleme":
-            o["ekleme"] += adet
-        elif s["olay"] == "iade":
-            o["iade"] += adet
-        elif s["olay"] == "fire":
-            o["fire"] += adet
-        elif s["olay"] == "satis":
-            # Kapanıştan sonraki (ve tam kapanış saatindeki) satış, tepsinin toplanmasıdır.
-            if s["zaman"][11:16] >= kapanis_saati:
-                o["toplanan"] += adet
-            else:
-                o["satis"] += adet
+            # yeniden başlatma: önceki oturumun kalanı zaten sayıldı, yalnız aradaki fark eklenir
+            o["acilis"] += adet - son_kapanis.pop(s["bolge"], 0)
+        elif kapanistan_sonra:
+            o["toplanan"] += adet if s["olay"] in ("satis", "fire") else -adet
+            continue
+        else:
+            o[s["olay"]] += adet               # satis, iade, ekleme, fire
 
         # Boşalma: kapanıştan önce bölgenin stoğu sıfıra indi mi?
-        if s["olay"] == "kapanis" or s["zaman"][11:16] >= kapanis_saati:
-            continue
         bolge = o["bolgeler"].setdefault(s["bolge"], {"stok": 0, "bosaldi": False})
-        if s["olay"] in ("acilis", "ekleme", "iade"):
+        if s["olay"] == "acilis":
+            bolge["stok"] = adet
+        elif s["olay"] in ("ekleme", "iade"):
             bolge["stok"] += adet
         else:                                  # satis, fire
             bolge["stok"] -= adet
@@ -49,7 +53,9 @@ def gunluk_ozet(satirlar, gun, kapanis_saati="20:00"):
     for o in sonuc.values():
         o["net"] = o["satis"] - o["iade"]
         o["kalan"] = o["acilis"] + o["ekleme"] + o["iade"] - o["satis"] - o["fire"]
-        o["bosaldi"] = any(b["bosaldi"] for b in o["bolgeler"].values())
+        # o türün bütün tepsileri boşaldıysa müşteri ekmek bulamamıştır (biri boşalıp
+        # öbüründe ekmek varsa talep karşılanmıştır)
+        o["bosaldi"] = bool(o["bolgeler"]) and all(b["bosaldi"] for b in o["bolgeler"].values())
         del o["bolgeler"]
         del o["acilis"]
     return sonuc
@@ -128,6 +134,10 @@ def main():
     if not satirlar:
         raise SystemExit("defter boş: " + secim.defter)
     gun = secim.gun or satirlar[-1]["zaman"][:10]
+    try:
+        date.fromisoformat(gun)
+    except ValueError:
+        raise SystemExit("--gun YYYY-AA-GG biçiminde olmalı, ör. 2026-12-20")
 
     for tur, o in gunluk_ozet(satirlar, gun, secim.kapanis_saati).items():
         print(f"{tur} | satis {o['satis']} | iade {o['iade']} | net {o['net']} | "

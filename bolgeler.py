@@ -35,7 +35,9 @@ def denetle(bolgeler, genislik=None, yukseklik=None):
         x, y, w, h = roi
         if w <= 0 or h <= 0:
             raise ValueError(f"bölge boyutu sıfır ya da eksi olamaz: {ad} ({w}x{h})")
-        bas = b.get("baslangic", 0)
+        if "baslangic" not in b:
+            raise ValueError(f"başlangıç adedi (baslangic) eksik: {ad}")
+        bas = b["baslangic"]
         if not isinstance(bas, int) or isinstance(bas, bool):
             raise ValueError(f"başlangıç adedi tamsayı olmalı: {ad} ({bas!r})")
         if b.get("firinci_tarafi") not in (None, "ust", "alt", "sol", "sag"):
@@ -77,7 +79,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Tepsi bölgelerini seçip bolgeler.json yazar.")
     ap.add_argument("foto", nargs="?", help="boş tepsi fotoğrafı")
     ap.add_argument("--kayit", default="bolgeler.json", help="yazılacak JSON dosyası")
-    ap.add_argument("--ekle", action="append", default=[], metavar="AD,TUR,X,Y,W,H,BASLANGIC",
+    ap.add_argument("--ekle", action="append", default=[], metavar="AD,TUR,X,Y,W,H,BASLANGIC[,TARAF]",
                     help="pencere açmadan bölge ekle (yinelenebilir)")
     a = ap.parse_args()
 
@@ -88,14 +90,21 @@ if __name__ == "__main__":
     if a.ekle:                                    # penceresiz yol
         bolgeler = []
         for metin in a.ekle:
-            parcalar = metin.split(",")
-            if len(parcalar) != 7:
-                raise SystemExit("--ekle yedi değer ister: AD,TUR,X,Y,W,H,BASLANGIC")
-            x, y, w, h, baslangic = (int(v) for v in parcalar[2:])
-            bolgeler.append({"ad": parcalar[0], "tur": parcalar[1],
-                             "roi": [x, y, w, h], "baslangic": baslangic})
-        if foto is not None:
-            denetle(bolgeler, foto.shape[1], foto.shape[0])
+            parcalar = [p.strip() for p in metin.split(",")]
+            if len(parcalar) not in (7, 8):
+                raise SystemExit("--ekle yedi ya da sekiz değer ister: AD,TUR,X,Y,W,H,BASLANGIC[,TARAF]")
+            try:
+                x, y, w, h, baslangic = (int(v) for v in parcalar[2:7])
+            except ValueError:
+                raise SystemExit("--ekle: X,Y,W,H,BASLANGIC tamsayı olmalı: " + metin)
+            bolge = {"ad": parcalar[0], "tur": parcalar[1], "roi": [x, y, w, h], "baslangic": baslangic}
+            if len(parcalar) == 8 and parcalar[7]:
+                bolge["firinci_tarafi"] = parcalar[7]
+            bolgeler.append(bolge)
+        try:
+            denetle(bolgeler, *((foto.shape[1], foto.shape[0]) if foto is not None else (None, None)))
+        except ValueError as e:
+            raise SystemExit(str(e))
         bolgeleri_yaz(a.kayit, bolgeler)
         print(f"{len(bolgeler)} bölge yazıldı: {a.kayit}")
         raise SystemExit(0)
@@ -110,11 +119,17 @@ if __name__ == "__main__":
             break
         ad = input("bölge adı (ör. T1): ").strip()
         tur = input("ekmek türü (ör. cavdar): ").strip()
-        baslangic = int(input("açılışta tepsideki adet: ") or "0")
+        metin = input("açılışta tepsideki adet: ").strip() or "0"
         # fırıncı ekmeği hep aynı kenardan koyuyorsa o kenar: oradan gelen ekleme 'iade' sayılmaz
         taraf = input("fırıncının ekmek koyduğu kenar (ust/alt/sol/sag, bilinmiyorsa boş): ").strip() or None
-        bolgeler.append({"ad": ad, "tur": tur, "roi": [int(x), int(y), int(w), int(h)],
-                         "baslangic": baslangic, "firinci_tarafi": taraf})
+        yeni = {"ad": ad, "tur": tur, "roi": [int(x), int(y), int(w), int(h)],
+                "baslangic": int(metin) if metin.isdigit() else metin, "firinci_tarafi": taraf}
+        try:                                      # hatalı bölge hemen söylenir, öncekiler kaybolmaz
+            denetle(bolgeler + [yeni], foto.shape[1], foto.shape[0])
+        except ValueError as e:
+            print("Bu bölge eklenmedi:", e, "- tepsiyi yeniden seçin.")
+            continue
+        bolgeler.append(yeni)
     cv2.destroyAllWindows()
     denetle(bolgeler, foto.shape[1], foto.shape[0])
     bolgeleri_yaz(a.kayit, bolgeler)

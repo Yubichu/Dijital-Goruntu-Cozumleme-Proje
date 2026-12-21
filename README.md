@@ -60,6 +60,10 @@ python gun_takip.py --video 0 --bos bos.jpg --bolgeler bolgeler.json --defter ol
 python gunluk_rapor.py olaylar.csv
 ```
 
+Program gün içinde kapatılıp aynı defterle yeniden açılabilir: yeni açılış yeni bir oturum başlatır
+(bolgeler.json'daki başlangıç adetleri o anki tepsiyi göstermeli). Kamera hiç görüntü vermezse kapanış
+sayımı yazılmaz. Kapanış saatinden sonra tepsiden alınan ekmek satış değil "toplanan" sayılır.
+
 Kamera olmadan yapay bir videoyla denemek için:
 
 ```
@@ -148,15 +152,17 @@ Hazır boş tepsi fotoğrafı ve tepsi sınırı komut satırından da verilebil
 
 | Test | Eski yöntem (01-05) | Klasik (06) | YOLO (07) | Yoğunluk ağı (09) |
 |---|---|---|---|---|
-| Projenin 25 fotoğrafı (beyaz somun, yapay zekâyla üretilmiş) | 25/25 ¹ | 4/25 ² | 24/25 ³ | 6/25 ² |
-| 210 yapay tepsi sahnesi, 15 ekmek türü | 7/210 | 150/210 | 203/210 ⁴ | 203/210 |
+| Projenin 25 fotoğrafı (beyaz somun, yapay zekâyla üretilmiş) | 25/25 ¹ | 4/25, kalibreli 9/25 ² | 24/25 ³ | 6/25 ² |
+| 210 yapay tepsi sahnesi, 15 ekmek türü | 7/210 | 128/210, kalibreli 150/210 | 203/210 ⁴ | 203/210 |
 | 281 gerçek fotoğraf (LVIS doğrulama bölümü) | | uygulanamaz ⁵ | 83/281 tam doğru, ort. hata 2.1 ⁶ | uygulanamaz ⁵ |
 
 **Bu sayılar nasıl okunmalı:**
 
 - 210 sahnelik test seti, eğitim verisini de üreten **aynı yapay sahne üreticisinden** gelir (farklı tohum,
-  aynı ekmek kesitleri ve arka plan türleri). Bu yüzden YOLO ve ağın buradaki sonucu gerçek fırında
-  beklenecek sonucun **üst sınırıdır**; "ağ YOLO kadar doğru" yalnız bu yapay sahneler için söylenebilir.
+  aynı ekmek kesitleri ve arka plan türleri). Bu yüzden buradaki sonuçlar gerçek fırın için **iyimserdir**;
+  "ağ YOLO kadar doğru" yalnız bu yapay sahneler için söylenebilir.
+- "Kalibreli": kurulumda birbirine değmeyen birkaç ekmekten bir ekmeğin alanı ölçüldü (`birim_alan_olc`,
+  kamerada `k` tuşu); yapışık ekmekler alandan da sayılabilir.
 - ¹ Eski yöntemin eşikleri bu 25 fotoğrafa bakılarak ayarlandı.
 - ² Bu fotoğrafların aynı kameradan çekilmiş gerçek boş tepsi hali yok (her biri ayrı üretilmiş; tepsinin
   yeri ve ışığı birebir tutmuyor). Boş tepsi yerine ekmekleri silinmiş bir görüntü (`veri/sentetik/bos_tepsi.jpg`)
@@ -165,13 +171,15 @@ Hazır boş tepsi fotoğrafı ve tepsi sınırı komut satırından da verilebil
   eğitimde başka arka planlarda gördü. 24/25 bağımsız bir gerçek fotoğraf testi sayılmamalı.
 - ⁴ YOLO'nun güven eşiği (0.4) bu test setinde seçildi (0.2-0.6 arası 200-203/210 veriyor).
 - ⁵ Klasik yöntem ve yoğunluk ağı boş tepsi fotoğrafı ister; internetteki fotoğrafların boş hali yok.
-- ⁶ YOLO'nun bağımsız gerçek fotoğraf testi budur. LVIS doğrulama fotoğrafları ara modeller arasında seçim
-  yaparken de kullanıldı; bazıları YOLO'nun COCO ön-eğitimindeki fotoğraflarla ortak olabilir (COCO'da ekmek sınıfı yok).
+- ⁶ YOLO'nun eğitimde kullanılmayan gerçek fotoğraflardaki sonucu. Tam bağımsız bir test değil: bu fotoğraflar
+  ara modeller arasında seçim yaparken de kullanıldı; bazıları YOLO'nun COCO ön-eğitimindeki fotoğraflarla ortak
+  olabilir (COCO'da ekmek sınıfı yok).
 
 Alma sayacı (08), yapay videolarda: tepside fırıncının tarafı biliniyorsa 12 videonun 11'inde,
 çok sıralı rafta 8 videonun 8'inde "net alınan ekmek" (alınan − bırakılan) tam doğru. Gün boyu takip, yan
 yana üç tepsili 8 yapay videoda (24 tepsi; `araclar.cok_tepsi_video` `--tohum 1` ... `--tohum 8`, `--olay 10`):
-22 tepside günün net satışı tam doğru.
+22 tepside günün net satışı tam doğru. "Net" doğru olsa da tek tek olaylar her zaman doğru değil
+(örneğin bir ekleme ile bir satışın ikisi de kaçabilir); olay eşleşmesi `araclar.defter_karsilastir` ile ayrıca ölçülür.
 
 Ayrıntılar ve zayıf yanlar her notebook'un sonundaki "Özet" bölümünde.
 

@@ -68,7 +68,7 @@ def uret(hedef, adet_tur_basina=4, karisik_adet=30, tohum=2024, islemci=4):
         i += 1
     with Pool(islemci) as havuz:
         etiketler = havuz.map(_tek_sahne, isler, chunksize=2)
-    with open(os.path.join(hedef, "etiketler.json"), "w") as f:
+    with open(os.path.join(hedef, "etiketler.json"), "w", encoding="utf-8") as f:
         json.dump(etiketler, f)
     return etiketler
 

@@ -58,7 +58,7 @@ def hazirla(klasor):
             z = zipfile.ZipFile(io.BytesIO(r.read()))
         sonuc[bolum] = ekmek_fotograflari(json.loads(z.read(z.namelist()[0])))
         print(bolum, len(sonuc[bolum]), "fotoğraf")
-    with open(os.path.join(klasor, "lvis_ekmek.json"), "w") as f:
+    with open(os.path.join(klasor, "lvis_ekmek.json"), "w", encoding="utf-8") as f:
         json.dump(sonuc, f)
     isler = [(v["url"], os.path.join(klasor, "img", v["url"].split("/")[-1]))
              for b in sonuc.values() for v in b.values()]

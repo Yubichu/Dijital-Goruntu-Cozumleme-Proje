@@ -7,6 +7,7 @@ etiket: o sahnenin etiketler.json kaydı (ör. etiket["tur"] ile kalibrasyon se�
 import json
 import multiprocessing
 import os
+import sys
 from collections import defaultdict
 
 import cv2
@@ -26,19 +27,20 @@ def _calistir(e):
     b = _oku(os.path.join(_klasor, e["bos"]))
     try:
         return int(_fn(g, b, e))
-    except Exception as hata:   # bir görüntüde hata olursa sayım 0 kabul edilir ve not düşülür
-        print("HATA", e["dosya"], type(hata).__name__, hata)
+    except Exception as hata:   # bir görüntüde hata olursa sayım 0 kabul edilir ve HATA yazılır
+        print("HATA", e["dosya"], type(hata).__name__, hata, flush=True)
         return 0
 
 
 def degerlendir(sayma_fn, klasor, islemci=4):
     """Her sahne için (etiket, bulunan) listesi döndürür.
     Linux'ta 'islemci' kadar paralel çalışır; Windows/macOS'ta sırayla çalışır (orada alt işlemler
-    notebook'ta tanımlanmış fonksiyonları göremez)."""
+    notebook'ta tanımlanmış fonksiyonları göremez). Bir sahnede hata çıkarsa ekrana "HATA" satırı
+    yazılır ve o sahne 0 sayılır (notebook çıktılarında HATA satırı yok)."""
     global _fn, _klasor
     _fn, _klasor = sayma_fn, klasor
-    etiketler = json.load(open(os.path.join(klasor, "etiketler.json")))
-    if islemci > 1 and "fork" in multiprocessing.get_all_start_methods():
+    etiketler = json.load(open(os.path.join(klasor, "etiketler.json"), encoding="utf-8"))
+    if islemci > 1 and sys.platform.startswith("linux"):   # macOS'ta fork OpenCV ile çökebilir
         with multiprocessing.get_context("fork").Pool(islemci) as havuz:
             bulunan = havuz.map(_calistir, etiketler, chunksize=2)
     else:

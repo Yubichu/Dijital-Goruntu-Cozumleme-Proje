@@ -26,6 +26,7 @@ ekranda son güvenilir sayı kalır; görüntü 15 kare sakin kalınca bir kez y
 """
 
 import argparse
+import os
 from collections import deque
 
 import cv2
@@ -218,10 +219,11 @@ if __name__ == "__main__":
             onceki_sakin = False
             print("Bos tepsi kaydedildi, klasik yonteme gecildi.")
         if tus == ord("k") and bos is not None:
-            # tepsideki ekmekler birbirine değmiyorsa her ayrı leke bir ekmektir
-            adet, _ = klasik_sayim.ekmek_say(kare_roi, roi_kirp(bos, roi))
+            # tepsideki ekmekler birbirine değmiyorsa her ayrı leke bir ekmektir. Alan, sayımın
+            # kullandığı lekelerden ölçülür (küçük gürültü parçaları ikisinde de dışarıda kalır).
+            adet, _, ayr = klasik_sayim.ekmek_say(kare_roi, roi_kirp(bos, roi), ayrinti=True)
             if adet > 0:
-                birim_alan = klasik_sayim.birim_alan_olc(kare_roi, roi_kirp(bos, roi), adet)
+                birim_alan = sum(bl["alan"] for bl in ayr["bloklar"]) / float(adet)
                 print("Bir ekmegin alani olculdu:", adet, "ekmekten", int(birim_alan), "piksel")
         if tus == ord("r"):
             # tepsi dikdörtgenini fareyle seç; boş bırakılırsa tüm kare sayılır
@@ -239,7 +241,8 @@ if __name__ == "__main__":
             print("Tepsi siniri:", roi if roi is not None else "tum kare")
         if tus == ord("s"):
             kayit_no += 1
-            ad = "kamera_" + str(kayit_no) + ".jpg"
+            os.makedirs("ciktilar", exist_ok=True)
+            ad = os.path.join("ciktilar", "kamera_" + str(kayit_no) + ".jpg")
             if not klasik_sayim.goruntu_yaz(ad, cizim):
                 print("Kaydedilemedi:", ad)
                 continue

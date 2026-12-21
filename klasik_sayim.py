@@ -363,27 +363,14 @@ def temiz_maske(goruntu, bos):
 # 4. Sayma
 # ----------------------------------------------------------------------------------------------
 
-CEKIRDEK_ESIGI = 2.0     # alan ölçümünde yalnız farkı belirgin pikseller sayılır (bkz. bloklari_bul)
-
-
-def bloklari_bul(maske, skor=None):
-    """Maskedeki her ayrı beyaz bölge için alan, solidity ve kontur.
-    skor verilirse alan, bölgenin içindeki 'çekirdek' piksellerden (skor > CEKIRDEK_ESIGI) ölçülür:
-    ekmeğin çevresindeki yumuşak gölge maskeye girer ama farkı zayıftır, çekirdeğe girmez.
-    Böylece sık dizilmiş ekmeklerin gölgeleri üst üste binince alan hesabı bozulmaz."""
+def bloklari_bul(maske):
+    """Maskedeki her ayrı beyaz bölge için alan, solidity ve kontur."""
     n, etiket, istatistik, _ = cv2.connectedComponentsWithStats((maske > 0).astype(np.uint8))
-    cekirdek = None if skor is None else (skor > CEKIRDEK_ESIGI)
     bloklar = []
     for i in range(1, n):
         alan = istatistik[i, cv2.CC_STAT_AREA]
         if alan < EN_KUCUK_ALAN:
             continue
-        if cekirdek is not None:
-            x, y, w, h = istatistik[i, :4]
-            parca = etiket[y:y + h, x:x + w] == i
-            alan = int((cekirdek[y:y + h, x:x + w] & parca).sum())
-            if alan < EN_KUCUK_ALAN // 2:
-                continue
         konturlar, _ = cv2.findContours((etiket == i).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         kontur = max(konturlar, key=cv2.contourArea)
         # solidity: şeklin alanı / şekli saran dışbükey zarfın alanı. Tek bir ekmek (elips, daire)

@@ -54,7 +54,7 @@ def _sentetik(is_bilgisi):
     kucuk = jpeg(kucuk, int(rng.integers(70, 96)))
     ad = f"sentetik_{i:05d}"
     cv2.imwrite(os.path.join(hedef, "images", bolum, ad + ".jpg"), kucuk, [cv2.IMWRITE_JPEG_QUALITY, 95])
-    with open(os.path.join(hedef, "labels", bolum, ad + ".txt"), "w") as f:
+    with open(os.path.join(hedef, "labels", bolum, ad + ".txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(satirlar))
     return len(satirlar)
 
@@ -66,7 +66,7 @@ def _yigin(is_bilgisi):
     h, w = goruntu.shape[:2]
     ad = f"yigin_{i:05d}"
     cv2.imwrite(os.path.join(hedef, "images", bolum, ad + ".jpg"), jpeg(goruntu, int(rng.integers(70, 96))))
-    with open(os.path.join(hedef, "labels", bolum, ad + ".txt"), "w") as f:
+    with open(os.path.join(hedef, "labels", bolum, ad + ".txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(f"0 {(x0 + x1) / 2 / w:.6f} {(y0 + y1) / 2 / h:.6f} {(x1 - x0) / w:.6f} {(y1 - y0) / h:.6f}"
                           for x0, y0, x1, y1 in kutular))
     return len(kutular)
@@ -87,7 +87,7 @@ def _oi(is_bilgisi):
         satirlar.append(f"0 {(x0 + x1) / 2:.6f} {(y0 + y1) / 2:.6f} {x1 - x0:.6f} {y1 - y0:.6f}")
     ad = "oi_" + resim_id
     cv2.imwrite(os.path.join(hedef, "images", bolum, ad + ".jpg"), g, [cv2.IMWRITE_JPEG_QUALITY, 92])
-    with open(os.path.join(hedef, "labels", bolum, ad + ".txt"), "w") as f:
+    with open(os.path.join(hedef, "labels", bolum, ad + ".txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(satirlar))
     return len(satirlar)
 
@@ -103,7 +103,7 @@ def _lvis(is_bilgisi):
     if o < 1:
         g = cv2.resize(g, (int(w * o), int(h * o)), interpolation=cv2.INTER_AREA)
     cv2.imwrite(os.path.join(hedef, "images", "train", "lvis_" + ad + ".jpg"), g, [cv2.IMWRITE_JPEG_QUALITY, 92])
-    with open(os.path.join(hedef, "labels", "train", "lvis_" + ad + ".txt"), "w") as f:
+    with open(os.path.join(hedef, "labels", "train", "lvis_" + ad + ".txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(f"0 {(x + bw / 2) / w:.6f} {(y + bh / 2) / h:.6f} {bw / w:.6f} {bh / h:.6f}"
                           for x, y, bw, bh in v["kutular"]))
     return len(v["kutular"])
@@ -123,14 +123,14 @@ def hazirla(hedef, sentetik_egitim=1500, sentetik_dogrulama=150, oi_klasor=None,
             y_isler += [(yigin + i, tohum, hedef, "val", kesit_klasoru) for i in range(yigin // 10)]
             havuz.map(_yigin, y_isler, chunksize=4)
         if oi_klasor:
-            d = json.load(open(os.path.join(oi_klasor, "oi_ekmek.json")))
+            d = json.load(open(os.path.join(oi_klasor, "oi_ekmek.json"), encoding="utf-8"))
             oi_isler = [(i, k, os.path.join(oi_klasor, "img"), hedef, "train") for i, k in d["train"].items()]
             oi_isler += [(i, k, os.path.join(oi_klasor, "img"), hedef, "val") for i, k in d["val"].items()]
             havuz.map(_oi, oi_isler, chunksize=8)
         if lvis_klasor:
-            d = json.load(open(os.path.join(lvis_klasor, "lvis_ekmek.json")))["train"]
+            d = json.load(open(os.path.join(lvis_klasor, "lvis_ekmek.json"), encoding="utf-8"))["train"]
             havuz.map(_lvis, [(v, os.path.join(lvis_klasor, "img"), hedef) for v in d.values()], chunksize=8)
-    with open(os.path.join(hedef, "veri.yaml"), "w") as f:
+    with open(os.path.join(hedef, "veri.yaml"), "w", encoding="utf-8") as f:
         f.write(f"path: {os.path.abspath(hedef)}\ntrain: images/train\nval: images/val\nnames:\n  0: ekmek\n")
 
 

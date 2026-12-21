@@ -124,8 +124,10 @@ def kenar_degisimi(degisen, kenar=0.02):
     degisen = cv2.morphologyEx(degisen, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
     h, w = degisen.shape
     p = max(2, int(kenar * w))
-    return {"ust": degisen[:p].mean(), "alt": degisen[-p:].mean(),
-            "sol": degisen[:, :p].mean(), "sag": degisen[:, -p:].mean()}
+    py = max(1, min(p, h // 4))     # çok basık bölgede üst ve alt şerit birbirine binmesin
+    px = max(1, min(p, w // 4))
+    return {"ust": degisen[:py].mean(), "alt": degisen[-py:].mean(),
+            "sol": degisen[:, :px].mean(), "sag": degisen[:, -px:].mean()}
 
 
 def el_var(kucuk, son_sakin, bos_kucuk=None):
@@ -221,7 +223,7 @@ class AlmaSayaci:
                 self._birim_kesin = True
                 return
         if self.birim_alan is None:
-            bloklar, _ = bloklari_bul(cek, self._ayrinti["skor"])
+            bloklar, _ = bloklari_bul(cek)
             tahmin = birim_alan_tahmin(bloklar)
             if tahmin is None and bloklar:
                 tahmin = float(np.median([b["alan"] for b in bloklar]))
@@ -292,6 +294,8 @@ class AlmaSayaci:
             if self._ertelenen is not None:
                 cek[self._ertelenen] = onceki[self._ertelenen]
         self._cisim_vardi = bool(yabanci.any())
+        if not self._cisim_vardi:
+            self._ertelenen = None               # cisim gitti: ertelenen karar bu karede verildi
         # cismin altındaki değişim görülmez; cisim çekilince önceki maskeyle fark olarak ortaya çıkar
         self._son_maske = cek
         self._son_esik = esik                   # güvenilen (sayım yapılan) karenin eşiği
@@ -517,6 +521,14 @@ class SeritSayaci(AlmaSayaci):
 
     def _degisim(self, kare):
         m, _ = self.maske(kare)
+        a = self._ayrinti
+        if a["kirli_oran"] > 0.5 or a["yabanci"].any():
+            # kenarda cisim (kol, poşet) duruyor: şerit doluluğu yanlış çıkar; cisim gidene kadar
+            # sayım donar (alınan ekmek, cisim çekilince doluluk farkı olarak yazılır)
+            self.uyari = "kenarda cisim var, sayım donduruldu"
+            self._kare_kabul = False
+            return None
+        self.uyari = None
         yeni = self.serit_sayilari(m)
         onceki, self.doluluk = self.doluluk, yeni
         if onceki is None:
@@ -556,7 +568,8 @@ if __name__ == "__main__":
     ap.add_argument("--iade-suresi", type=float, help="geri bırakma en çok kaç saniye sonra olabilir")
     ap.add_argument("--hiz", type=float, default=5, help="saniyede işlenecek kare (varsayılan 5)")
     ap.add_argument("--goster", action="store_true", help="pencerede göster (q: çık)")
-    ap.add_argument("--kayit", default="olaylar.csv", help="olayların yazılacağı CSV")
+    ap.add_argument("--kayit", default="alma_olaylar.csv",
+                    help="olayların yazılacağı CSV (gun_takip.py'nin olay defterinden ayrı bir biçim)")
     a = ap.parse_args()
 
     bos = goruntu_oku(a.bos)
@@ -570,10 +583,11 @@ if __name__ == "__main__":
         raise SystemExit("video/kamera açılamadı: " + a.video)
     fps = kamera.get(cv2.CAP_PROP_FPS) or 30
     atla = max(1, int(round(fps / a.hiz)))
+    # saniyede gerçekten işlenen kare: 24 kare/s videoda 5 istenirse 4,8; 2 kare/s'de 2
     sayac = AlmaSayaci(bos, birim_alan=a.birim_alan, baslangic_adet=a.baslangic,
-                       firinci_tarafi=None if a.firinci == "yok" else a.firinci, fps=a.hiz,
+                       firinci_tarafi=None if a.firinci == "yok" else a.firinci, fps=fps / atla,
                        iade_suresi=a.iade_suresi)
-    with open(a.kayit, "w", newline="") as f:
+    with open(a.kayit, "w", newline="", encoding="utf-8") as f:
         yaz = csv.writer(f)
         yaz.writerow(["saniye", "olay", "adet", "net_alinan"])
         n = 0
@@ -592,4 +606,6 @@ if __name__ == "__main__":
                 cv2.imshow("alma sayaci", _ciz(kare, sayac))
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
+    kamera.release()
+    cv2.destroyAllWindows()
     print("Özet:", sayac.ozet())

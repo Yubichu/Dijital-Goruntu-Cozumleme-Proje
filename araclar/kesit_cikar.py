@@ -89,7 +89,7 @@ def _is(bilgi):
 if __name__ == "__main__":
     oi, hedef = sys.argv[1], sys.argv[2]
     os.makedirs(hedef, exist_ok=True)
-    d = json.load(open(os.path.join(oi, "oi_ekmek.json")))["train"]     # yalnız eğitim bölümü
+    d = json.load(open(os.path.join(oi, "oi_ekmek.json"), encoding="utf-8"))["train"]     # yalnız eğitim bölümü
     isler = [(i, k, os.path.join(oi, "img"), hedef) for i, k in d.items()]
     with Pool(4) as havuz:
         print("kesit sayısı:", sum(havuz.map(_is, isler, chunksize=8)))

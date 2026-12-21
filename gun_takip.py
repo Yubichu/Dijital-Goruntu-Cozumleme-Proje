@@ -24,6 +24,12 @@ def _kapanis_yaz(sayaclar, bolgeler, baslangic, hiz, defter, canli):
     zaman = _zaman(datetime.now(), 0) if canli else _zaman(baslangic, son / hiz)
     satirlar = []
     for sayac, bolge in zip(sayaclar, bolgeler):
+        if sayac._son_sakin_kare is None and sayac._son_maske is None:
+            # hiç sakin kare görülmedi (kamera görüntü vermedi ya da hemen kapandı): boş tepsiyi
+            # sayıp "kapanış 0" yazmak stoğu yanlışlıkla sıfırlar; kapanış yazılmaz
+            print(f"UYARI {bolge['ad']}: sayılabilir kare yok, kapanış sayımı yazılmadı",
+                  file=sys.stderr, flush=True)
+            continue
         kare = sayac._son_sakin_kare if sayac._son_sakin_kare is not None else sayac.bos
         # sayac.birim_alan 800 piksel genişlikte ölçüldü; ekmek_say da içinde kucult() yapıyor.
         if sayac._son_maske is not None:
@@ -34,7 +40,8 @@ def _kapanis_yaz(sayaclar, bolgeler, baslangic, hiz, defter, canli):
             adet = klasik_sayim.ekmek_say(kare, sayac.bos, birim_alan=sayac.birim_alan)[0]
         satirlar.append({"zaman": zaman, "bolge": bolge["ad"], "tur": bolge["tur"],
                          "olay": "kapanis", "adet": int(adet)})
-    olay_defteri.ekle(defter, satirlar)
+    if satirlar:
+        olay_defteri.ekle(defter, satirlar)
 
 
 def isle(kareler, bos, bolgeler, baslangic_zamani, hiz, iade_suresi, defter, canli=False):
@@ -51,7 +58,8 @@ def isle(kareler, bos, bolgeler, baslangic_zamani, hiz, iade_suresi, defter, can
                 for b in bolgeler]
 
     # Gün başı: her bölgenin açılış stoğu
-    olay_defteri.ekle(defter, [{"zaman": _zaman(baslangic_zamani, 0), "bolge": b["ad"],
+    acilis_zamani = _zaman(datetime.now(), 0) if canli else _zaman(baslangic_zamani, 0)
+    olay_defteri.ekle(defter, [{"zaman": acilis_zamani, "bolge": b["ad"],
                                 "tur": b["tur"], "olay": "acilis", "adet": b["baslangic"]}
                                for b in bolgeler])
     try:
@@ -133,8 +141,16 @@ if __name__ == "__main__":
     baslangic = datetime.fromisoformat(a.zaman) if a.zaman else datetime.now()
     kaynak = int(a.video) if a.video.isdigit() else a.video
     gun = baslangic.strftime("%Y-%m-%d")
-    if os.path.exists(a.defter) and any(s["zaman"][:10] == gun for s in olay_defteri.oku(a.defter)):
-        raise SystemExit(f"{gun} günü {a.defter} içinde zaten var; başka bir --defter verin")
+    if os.path.exists(a.defter):
+        try:
+            eski = olay_defteri.oku(a.defter)
+        except (OSError, ValueError) as e:
+            raise SystemExit(str(e))
+        if any(s["zaman"][:10] == gun for s in eski):
+            # aynı gün yeniden başlatma: yeni açılış satırı yeni oturumu başlatır; rapor ve stok
+            # denetimi önceki oturumun kalanını ikinci kez saymaz (olay_defteri.stok_denetle)
+            print(f"{gun} günü {a.defter} içinde var: aynı güne devam ediliyor. bolgeler.json'daki "
+                  "başlangıç adetleri tepsideki şimdiki ekmek sayısı olmalı.")
     kamera, atla, hiz = _ac(kaynak, a.hiz)
     try:
         denetle(bolgeler, bos.shape[1], bos.shape[0])
@@ -147,8 +163,9 @@ if __name__ == "__main__":
     farklar = olay_defteri.stok_denetle(satirlar)
     for sayac, bolge in zip(sayaclar, bolgeler):          # bölge başına özet ve stok denetimi
         o = sayac.ozet()
-        kapanis = [s["adet"] for s in satirlar
-                   if s["bolge"] == bolge["ad"] and s["olay"] == "kapanis"][-1]
+        kapanislar = [s["adet"] for s in satirlar
+                      if s["bolge"] == bolge["ad"] and s["olay"] == "kapanis" and s["zaman"][:10] == gun]
+        kapanis = kapanislar[-1] if kapanislar else "-"
         print(f"{bolge['ad']}: alınan {o['alinan']} geri {o['geri_birakilan']} "
               f"eklenen {o['firinci_ekledi']} fire {o['firinci_aldi']} kapanış {kapanis} "
               f"stok farkı {farklar.get((gun, bolge['ad']), 0)}")
