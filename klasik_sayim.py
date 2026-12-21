@@ -30,6 +30,8 @@ Sınırlamalar:
   bu durumda yöntem zayıftır (7. aşamadaki eğitilmiş model bunun için).
 """
 
+import os
+
 import cv2
 import numpy as np
 
@@ -42,9 +44,44 @@ CISIM_DERINLIK = 0.55   # şeride bu orandan derin giren şey ekmek değil, dı�
 
 
 def kucult(goruntu):
-    """Görüntüyü GENISLIK piksel genişliğe küçültür."""
+    """Görüntüyü GENISLIK piksel genişliğe küçültür (gri ya da saydamlıklı görüntüyü 3 kanala çevirir)."""
+    if goruntu.ndim == 2:
+        goruntu = cv2.cvtColor(goruntu, cv2.COLOR_GRAY2BGR)
+    elif goruntu.shape[2] == 4:
+        goruntu = cv2.cvtColor(goruntu, cv2.COLOR_BGRA2BGR)
     h, w = goruntu.shape[:2]
-    return cv2.resize(goruntu, (GENISLIK, int(h * GENISLIK / w)), interpolation=cv2.INTER_AREA)
+    return cv2.resize(goruntu, (GENISLIK, max(1, int(h * GENISLIK / w))), interpolation=cv2.INTER_AREA)
+
+
+def bos_kucult(bos, g):
+    """Boş tepsi fotoğrafını küçültülmüş görüntü g ile aynı boya getirir (iki fotoğrafın
+    çözünürlüğü farklı olabilir; ör. 1280x720 ve 854x480 küçültülünce 450 ve 449 satır çıkar)."""
+    b = kucult(bos)
+    if b.shape != g.shape:
+        b = cv2.resize(b, (g.shape[1], g.shape[0]), interpolation=cv2.INTER_AREA)
+    return b
+
+
+def goruntu_oku(yol):
+    """Fotoğrafı okur; Windows'ta Türkçe karakterli yollarda da çalışır. Okunamazsa None."""
+    try:
+        veri = np.fromfile(yol, dtype=np.uint8)
+    except OSError:
+        return None
+    return cv2.imdecode(veri, cv2.IMREAD_COLOR) if veri.size else None
+
+
+def goruntu_yaz(yol, goruntu):
+    """Fotoğrafı yazar (Türkçe karakterli yollarda da). Başarılıysa True."""
+    uzanti = os.path.splitext(yol)[1] or ".jpg"
+    tamam, veri = cv2.imencode(uzanti, goruntu)
+    if not tamam:
+        return False
+    try:
+        veri.tofile(yol)
+    except OSError:
+        return False
+    return True
 
 
 def kenar_seridi(h, w):
@@ -258,6 +295,29 @@ def ekmek_maskesi(goruntu, bos_eslenmis, kenar_bos=True, kirli=None):
     return _doldur(maske), skor
 
 
+def _cisim_parcasi(bolge, giren, derinlik):
+    """Şeride derin giren bölgenin yalnız cisme ait kısmı.
+    Cisim (kol, şişe) bir ekmeğe değiyorsa ya da ekmek görüntünün kenarına dayanıyorsa bölge
+    ekmeklerle birlikte tek parçadır. Bütün bölgeyi silmek tepsideki bütün ekmekleri siler;
+    bu yüzden bölge boğumlarından parçalara ayrılır ve yalnız şeride derin giren kısma
+    değen parçalar silinir. (Maske şeridin içini içermez; şeritteki kısım 'giren'dedir.)"""
+    parcalar = bogumdan_bol(bolge.astype(np.uint8))
+    sonuc = np.zeros(bolge.shape, bool)
+    n, giris = cv2.connectedComponents(giren.astype(np.uint8))
+    cekirdek = np.ones((7, 7), np.uint8)
+    for j in range(1, n):
+        g = giris == j
+        if np.percentile(derinlik[g], 98) <= CISIM_DERINLIK:
+            continue                           # sığ giriş: kenara taşan ekmek
+        komsu = cv2.dilate(g.astype(np.uint8), cekirdek) > 0
+        for parca in parcalar:
+            if (komsu & (parca > 0)).any():
+                sonuc |= parca > 0
+    if not sonuc.any():                        # bağ bulunamadıysa eski davranış: bütün bölge
+        sonuc = bolge.copy()
+    return sonuc
+
+
 def temiz_maske(goruntu, bos):
     """Şeride girmiş cismi ayıklayarak ekmek maskesi (ikisi de kucult edilmiş görüntü).
 
@@ -269,7 +329,8 @@ def temiz_maske(goruntu, bos):
     yabanci: maskenin dışarıdan giren cisme ait parçası. Tepsinin kenarına taşan ekmek de şeridi
     kirletir ama sığ girer (ölçülen en çok 0,43); şişe ve kol derin girer (0,64 - 1,00). Şeride
     CISIM_DERINLIK'ten derin giren bağlı bölge cisimdir. Cisim bir ekmeğe değiyorsa ikisi tek
-    bölgedir; bu beklenen durumdur. Yalnız maske > 0 pikselleri döner."""
+    bölgedir; o zaman bölge boğumlarından bölünür ve yalnız cismin parçası silinir (_cisim_parcasi).
+    Yalnız maske > 0 pikselleri döner."""
     h, w = goruntu.shape[:2]
     serit = kenar_seridi(h, w)
     yabanci = np.zeros((h, w), bool)
@@ -289,7 +350,7 @@ def temiz_maske(goruntu, bos):
         for i in np.unique(etiket[giren]):
             if np.percentile(derinlik[giren & (etiket == i)], 98) > CISIM_DERINLIK:
                 cisim_var = True
-                yabanci |= (maske > 0) & (etiket == i)
+                yabanci |= _cisim_parcasi((maske > 0) & (etiket == i), giren, derinlik)
     if not cisim_var:                            # cisim yok: ilk eşleme ve bütün şerit kullanılır
         b_eslenmis, kirli = ilk_eslenmis, np.zeros((h, w), bool)
         maske, skor = ekmek_maskesi(goruntu, b_eslenmis)
@@ -448,8 +509,10 @@ def ekmek_say(goruntu, bos, birim_alan=None, ayrinti=False, kenar_bos=True, mask
                  atlanır; sayaç son güvenilen maskeyi kapanışta böyle sayar.
     Döndürür: (sayı, çizim) ya da ayrinti=True ise (sayı, çizim, sözlük)
     """
+    if birim_alan is not None and not (np.isfinite(birim_alan) and birim_alan > 0):
+        raise ValueError("birim_alan pozitif bir sayı olmalı: " + str(birim_alan))
     g = kucult(goruntu)
-    b = kucult(bos)
+    b = bos_kucult(bos, g)
     if maske is None:
         if kenar_bos:
             a = temiz_maske(g, b)
@@ -467,8 +530,8 @@ def ekmek_say(goruntu, bos, birim_alan=None, ayrinti=False, kenar_bos=True, mask
     kalibreli = birim_alan is not None
     if birim_alan is None:
         birim_alan = birim_alan_tahmin(bloklar)
-    if birim_alan is not None:
-        bloklar = [bl for bl in bloklar if bl["alan"] >= 0.25 * birim_alan]   # ekmekten çok küçük parçalar
+    if birim_alan is not None:   # ekmekten çok küçük parçalar (kalibrasyon yoksa aşağıdaki gibi %10)
+        bloklar = [bl for bl in bloklar if bl["alan"] >= (0.25 if kalibreli else 0.1) * birim_alan]
 
     # Küçük parçalar sayılmaz (gürültü, ekmeğin kenarından kopan parça): kalibrasyon varsa çeyrek ekmekten
     # küçükler; yoksa (karışık tepside poğaça da pide de olabilir) tahmini alanın %10'undan küçükler.
@@ -509,8 +572,10 @@ def ekmek_say(goruntu, bos, birim_alan=None, ayrinti=False, kenar_bos=True, mask
 def birim_alan_olc(goruntu, bos, adet):
     """Kurulum: tepsiye birbirine DEĞMEYEN 'adet' tane ekmek konup çekilen fotoğraftan
     bir ekmeğin ortalama alanını ölçer. Her ekmek türü için bir kez yapılır."""
+    if adet <= 0:
+        raise ValueError("adet en az 1 olmalı")
     g = kucult(goruntu)
-    a = temiz_maske(g, kucult(bos))
+    a = temiz_maske(g, bos_kucult(bos, g))
     maske = a["maske"].copy()
     maske[a["yabanci"]] = 0
     bloklar, _ = bloklari_bul(maske)

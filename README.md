@@ -9,8 +9,9 @@ Dijital Görüntü Çözümleme dersi projesi. Fırının rafına / tepsisine ba
 Proje üç yöntemle ekmek sayıyor:
 
 1. **Klasik görüntü işleme** (ana yöntem, 01-06 ve 08): eğitim yok; her adım görülebilir.
-2. **Eğitilmiş model, YOLO** (07): hazır bir nesne algılama mimarisi, kendi ekmek verimizle eğitildi.
-3. **Kendi sinir ağımız** (09): yoğunluk haritasıyla sayan küçük bir ağ; kendimiz tasarlayıp sıfırdan eğittik.
+2. **Eğitilmiş model, YOLO** (07): hazır bir nesne algılama modeli (Ultralytics YOLO11n, COCO veri setinde
+   önceden eğitilmiş); kendi hazırladığımız ekmek verisiyle ince ayar (transfer öğrenme) yaptık.
+3. **Kendi sinir ağımız** (09): yoğunluk haritasıyla sayan küçük bir U-Net; kendimiz kurup sıfırdan eğittik.
 
 ## 1. Klasik yöntem
 
@@ -25,7 +26,8 @@ Proje üç yöntemle ekmek sayıyor:
 | `06_tum_ekmekler_klasik.ipynb` | **Bütün ekmek türleri:** boş tepsiden fark, ışık eşleme, renk farkı, gölge temizleme, boğumdan bölme |
 | `08_alma_sayaci.ipynb` | **Alma / geri bırakma sayacı** ve arka arkaya dizili raflar için şerit modu |
 
-1-5. aşamalar beyaz somun için parlaklığa dayanıyor. 6. ve 8. aşamalar her türde çalışıyor; bunun için
+1-5. aşamalardaki 25 tepsi fotoğrafı (`veri/raf_*`, `veri/yapisik_*`, `veri/zaman/`) yapay zekâyla üretilmiş
+görüntülerdir; eski yöntemin eşikleri de bu fotoğraflara bakılarak ayarlandı. 1-5. aşamalar beyaz somun için parlaklığa dayanıyor. 6. ve 8. aşamalar her türde çalışıyor; bunun için
 kurulumda **boş tepsinin** bir fotoğrafı çekilir.
 
 ## 2. Eğitilmiş model (YOLO)
@@ -47,10 +49,13 @@ yöntemden iyi. Bedeli eğitim verisi ve süresi; nasıl karar verdiği de gör�
 
 Birden çok tepsiyi aynı kameradan gün boyu izler, her satışı saatiyle bir deftere (CSV) yazar, akşam türe
 göre günlük satış ve gelecek haftanın aynı günü için üretim önerisi verir (alma sayacı, 08, her tepsi için ayrı çalışır).
-Ekmeğin türü görüntüden tahmin edilmez; kurulumda her tepsiye tür adı verilir.
+Ekmeğin türü görüntüden tahmin edilmez; kurulumda her tepsiye tür adı verilir. Fırıncının ekmeği hangi
+kenardan koyduğu da yazılırsa (`firinci_tarafi`: ust/alt/sol/sag) o kenardan gelen ekleme satışın iadesi
+sayılmaz. Yazılmazsa yalnız "3 ve daha çok ekmek birden geldiyse fırıncı" kuralı kullanılır; fırıncının
+1-2 ekmek eklemesi o zaman müşteri iadesi sanılır (yapay videolardaki hatalı 2 tepsinin nedeni bu).
 
 ```
-python bolgeler.py bos.jpg --kayit bolgeler.json            # tepsileri fareyle seç, tür ve açılış adedini yaz
+python bolgeler.py bos.jpg --kayit bolgeler.json            # tepsileri fareyle seç; tür, açılış adedi, fırıncının kenarı
 python gun_takip.py --video 0 --bos bos.jpg --bolgeler bolgeler.json --defter olaylar.csv
 python gunluk_rapor.py olaylar.csv
 ```
@@ -71,13 +76,20 @@ Python 3.10 veya üstü (Python 3.13 ile denendi).
 ```
 git clone https://github.com/Yubichu/Dijital-Goruntu-Cozumleme-Proje.git
 cd Dijital-Goruntu-Cozumleme-Proje
+python -m venv .venv                 # isteğe bağlı: ayrı bir ortam
+.venv\Scripts\activate               # Windows   (Linux / macOS: source .venv/bin/activate)
 pip install -r requirements.txt
 jupyter notebook
 ```
 
+Linux'ta `pip` ekran kartı (CUDA) sürümlü PyTorch'u indirir (birkaç GB). Ekran kartı gerekmez; daha küçük
+kurulum için önce `pip install torch --index-url https://download.pytorch.org/whl/cpu`, sonra
+`pip install -r requirements.txt` çalıştırılabilir. Windows ve macOS'ta bu ayar gerekmez.
+
 Notebook'lar sırayla açılıp çalıştırılabilir (her birinde "Run All"). Hepsi depodaki dosyalarla çalışır.
-Süreler (sıradan bir dizüstü bilgisayarda, yaklaşık): 01-05 birkaç saniye, 06 iki dakika, 07 bir dakika,
-08 altı-yedi dakika, 09 yarım dakika. 06 ilk çalıştığında yapay test sahnelerini üretir (`veri/sentetik/test_seti/`).
+Süreler (dört çekirdekli bir bilgisayarda, yaklaşık): 01-05 birkaç saniye (04 bir dakika), 06 iki-altı dakika,
+07 bir dakika, 08 altı-yedi dakika, 09 bir dakika. 06 ve 09'dan hangisi önce çalışırsa yapay test sahnelerini
+üretir (`veri/sentetik/test_seti/`, birkaç dakika). Windows'ta değerlendirme tek çekirdekte çalıştığı için 06 daha uzun sürer.
 
 07'nin bazı bölümleri (Open Images ve LVIS gerçek fotoğraf testleri, yapay yığın testleri) birkaç GB'lık
 veri gerektirdiği için depoda yok; o hücreler "klasör yok, atlandı" yazar. Sonuçları depodaki notebook'un
@@ -90,9 +102,10 @@ python say.py veri/raf_10.jpg                                       # eğitilmi�
 python say.py veri/ornek/ekmekli.jpg --bos veri/ornek/bos.jpg       # + klasik yöntem ve yoğunluk ağı
 ```
 
-Sayı ekrana yazılır; ekmekleri işaretlenmiş görüntü fotoğrafın yanına `_yolo.jpg` / `_klasik.jpg` ekiyle
+Sayı ekrana yazılır; ekmekleri işaretlenmiş görüntü `ciktilar/` klasörüne `_yolo.jpg` / `_klasik.jpg` ekiyle
 kaydedilir. Klasik yöntem ve yoğunluk ağı için aynı kameradan, aynı yerden çekilmiş **boş tepsi** fotoğrafı gerekir
-(`veri/ornek/` içinde iki örnek çift var: `ekmekli.jpg`/`bos.jpg` koyu tahta üstünde 7 tam buğday ekmeği,
+(`veri/ornek/` içinde iki örnek çift var; bunlar da projenin yapay sahne üreticisiyle (`araclar/sentetik_veri.py`)
+üretilmiş görüntülerdir: `ekmekli.jpg`/`bos.jpg` koyu tahta üstünde 7 tam buğday ekmeği,
 `yapisik.jpg`/`yapisik_bos.jpg` siyah tepside birbirine değen 3 ekmek).
 `veri/ornek/turler/` içinde başka ekmek türleri için de birer çift var (simit, pide, poğaça, baget, örgü çörek,
 bazlama, mısır ekmeği, karışık tepsi); örneğin:
@@ -104,7 +117,7 @@ python say.py veri/ornek/turler/simit.jpg --bos veri/ornek/turler/simit_bos.jpg
 Klasik yöntemin adımlarını (ışık eşleme, renk farkı, maske, boğumdan bölme, sonuç) tek resimde görmek için:
 
 ```
-python adimlar.py veri/ornek/yapisik.jpg veri/ornek/yapisik_bos.jpg   # -> veri/ornek/yapisik_adimlar.png
+python adimlar.py veri/ornek/yapisik.jpg veri/ornek/yapisik_bos.jpg   # -> ciktilar/yapisik_adimlar.png
 ```
 
 ### Kamerayla canlı deneme
@@ -121,7 +134,8 @@ Tuşlar: `m` YOLO / klasik, `a` klasik / yoğunluk ağı, `b` şu anki kareyi bo
 Klasik yöntemde ve ağda kamera sabit durmalı:
 1. Tepsi boşken `b`'ye basılır.
 2. `r` ile tepsinin dikdörtgeni seçilir: sayım yalnız bu dikdörtgenin içinde yapılır, el, kol ve arkadaki
-   insanlar sayılmaz.
+   insanlar sayılmaz. Dikdörtgen tepsinin **kenarını (çerçevesini) de içine alacak** biçimde biraz geniş
+   seçilmeli: klasik yöntem görüntünün kenar şeridini "boş" kabul edip eşiği oradan öğrenir.
 3. İsteğe bağlı: birbirine değmeyen birkaç ekmek koyup `k`'ya basılır (bir ekmeğin alanı ölçülür; yapışık ve
    üst üste ekmekler daha iyi sayılır).
 4. Ekmekler konur. **Hareketsizlik kilidi:** görüntüde hareket varken sayı yenilenmez ("hareket var,
@@ -132,17 +146,32 @@ Hazır boş tepsi fotoğrafı ve tepsi sınırı komut satırından da verilebil
 
 ## Sonuçlar (özet)
 
-| Test | Eski yöntem (02-03) | Klasik (06) | YOLO (07) | Yoğunluk ağı (09) |
+| Test | Eski yöntem (01-05) | Klasik (06) | YOLO (07) | Yoğunluk ağı (09) |
 |---|---|---|---|---|
-| Projenin 25 fotoğrafı (beyaz somun) | 25/25 | | 24/25 | |
-| 210 yapay tepsi sahnesi, 15 ekmek türü | 7/210 | 148/210 | 203/210 | 203/210 |
-| 281 gerçek fotoğraf (LVIS, eğitimde kullanılmadı) | | uygulanamaz* | 83/281 tam doğru, ort. hata 2.1 | uygulanamaz* |
+| Projenin 25 fotoğrafı (beyaz somun, yapay zekâyla üretilmiş) | 25/25 ¹ | 4/25 ² | 24/25 ³ | 6/25 ² |
+| 210 yapay tepsi sahnesi, 15 ekmek türü | 7/210 | 150/210 | 203/210 ⁴ | 203/210 |
+| 281 gerçek fotoğraf (LVIS doğrulama bölümü) | | uygulanamaz ⁵ | 83/281 tam doğru, ort. hata 2.1 ⁶ | uygulanamaz ⁵ |
 
-\* Klasik yöntem ve yoğunluk ağı boş tepsi fotoğrafı ister; internetteki fotoğrafların boş hali yok.
+**Bu sayılar nasıl okunmalı:**
+
+- 210 sahnelik test seti, eğitim verisini de üreten **aynı yapay sahne üreticisinden** gelir (farklı tohum,
+  aynı ekmek kesitleri ve arka plan türleri). Bu yüzden YOLO ve ağın buradaki sonucu gerçek fırında
+  beklenecek sonucun **üst sınırıdır**; "ağ YOLO kadar doğru" yalnız bu yapay sahneler için söylenebilir.
+- ¹ Eski yöntemin eşikleri bu 25 fotoğrafa bakılarak ayarlandı.
+- ² Bu fotoğrafların aynı kameradan çekilmiş gerçek boş tepsi hali yok (her biri ayrı üretilmiş; tepsinin
+  yeri ve ışığı birebir tutmuyor). Boş tepsi yerine ekmekleri silinmiş bir görüntü (`veri/sentetik/bos_tepsi.jpg`)
+  verildi; iki yöntem de boş tepsiyle birebir hizalı sabit kamera varsayar, bu yüzden sonuç zayıf.
+- ³ Yapay eğitim sahnelerindeki somun kesitleri ve tepsi bu 25 fotoğraftan kesildi; yani YOLO bu ekmekleri
+  eğitimde başka arka planlarda gördü. 24/25 bağımsız bir gerçek fotoğraf testi sayılmamalı.
+- ⁴ YOLO'nun güven eşiği (0.4) bu test setinde seçildi (0.2-0.6 arası 200-203/210 veriyor).
+- ⁵ Klasik yöntem ve yoğunluk ağı boş tepsi fotoğrafı ister; internetteki fotoğrafların boş hali yok.
+- ⁶ YOLO'nun bağımsız gerçek fotoğraf testi budur. LVIS doğrulama fotoğrafları ara modeller arasında seçim
+  yaparken de kullanıldı; bazıları YOLO'nun COCO ön-eğitimindeki fotoğraflarla ortak olabilir (COCO'da ekmek sınıfı yok).
 
 Alma sayacı (08), yapay videolarda: tepside fırıncının tarafı biliniyorsa 12 videonun 11'inde,
-çok sıralı rafta 8 videonun 8'inde "net alınan ekmek" tam doğru. Gün boyu takip, yan yana üç tepsili
-8 yapay videoda (24 tepsi): 22 tepside günün net satışı tam doğru.
+çok sıralı rafta 8 videonun 8'inde "net alınan ekmek" (alınan − bırakılan) tam doğru. Gün boyu takip, yan
+yana üç tepsili 8 yapay videoda (24 tepsi; `araclar.cok_tepsi_video` `--tohum 1` ... `--tohum 8`, `--olay 10`):
+22 tepside günün net satışı tam doğru.
 
 Ayrıntılar ve zayıf yanlar her notebook'un sonundaki "Özet" bölümünde.
 
@@ -152,7 +181,8 @@ Ayrıntılar ve zayıf yanlar her notebook'un sonundaki "Özet" bölümünde.
 - `kamera.py`: kameradan canlı sayım (yukarıda).
 - `adimlar.py`: klasik yöntemin adımlarını resimler (yukarıda).
 - `klasik_sayim.py`: 6. aşamanın sayım yöntemi (`ekmek_say`, `birim_alan_olc`). Tepsinin kenarına şişe, kol
-  gibi bir cisim girerse (`temiz_maske`) cisim ekmek sayılmaz ve eşik bozulmaz.
+  gibi bir cisim girerse (`temiz_maske`) cisim ekmek sayılmaz ve eşik bozulmaz. Cisim bir ekmeğe değiyorsa
+  birlikte boğumlarından bölünür ve yalnız cismin parçası atılır; cisim ekmeklerin üstünü örterse sayı yanılabilir.
 - `hareket.py`: hareketsizlik kilidi (kamera).
 - `ag/`: kendi yoğunluk ağımız (09).
 - `bolgeler.py`, `gun_takip.py`, `olay_defteri.py`, `gunluk_rapor.py`: gün boyu takip ve rapor (yukarıda).
@@ -173,3 +203,25 @@ Klasik yöntemin (06) ve alma sayacının (08) sonuçları **yapay** görüntü 
 internetteki fotoğraflarla test edilemedi; yoğunluk ağı (09) da yalnız yapay sahnelerle eğitilip ölçüldü.
 YOLO (07) ayrıca gerçek fotoğraflarda (Open Images, LVIS) ölçüldü.
 Hepsi fırının kendi kamerasıyla yeniden doğrulanmalı.
+
+Yoğunluk ağının bilinen sınırları: girdi 384×256'ya (3:2) getirilir; ağ tepeden, sabit yükseklikten çekilmiş
+yatay sahnelerle eğitildi. Dikey (90° dönük) görüntüde ya da ekmekler yarı boyda görününce doğruluğu belirgin
+düşer. Yapay sahnelerde boş tepsi girdisinden az yararlanıyor (tepsiler düz ve tek renk olduğu için).
+
+## Kaynaklar
+
+Kullanılan kütüphaneler: OpenCV (Apache-2.0), NumPy, Matplotlib, pandas, PyTorch (BSD),
+Ultralytics YOLO (AGPL-3.0; `modeller/ekmek_yolo11n*.pt` bu modelin ince ayarlı halidir).
+
+Veri: COCO (YOLO11n'in ön-eğitimi), LVIS v1 ve Open Images V7 (ekmek etiketli gerçek fotoğraflar,
+CC BY 4.0 etiketler). 25 tepsi fotoğrafı yapay zekâyla üretildi; yapay test sahneleri `araclar/sentetik_veri.py`
+ile üretildi.
+
+Yöntemler:
+- Otsu eşikleme, morfoloji, kontur, uzaklık dönüşümü ve watershed: R. C. Gonzalez, R. E. Woods, *Digital Image Processing*.
+- GrabCut: C. Rother, V. Kolmogorov, A. Blake, "GrabCut: Interactive Foreground Extraction using Iterated Graph Cuts", SIGGRAPH 2004.
+- YOLO: J. Redmon vd., "You Only Look Once", CVPR 2016; Ultralytics YOLO11 (G. Jocher vd.).
+- U-Net: O. Ronneberger, P. Fischer, T. Brox, "U-Net: Convolutional Networks for Biomedical Image Segmentation", MICCAI 2015.
+- Yoğunluk haritasıyla sayma: V. Lempitsky, A. Zisserman, "Learning To Count Objects in Images", NIPS 2010;
+  Y. Li vd., "CSRNet", CVPR 2018. Ağımız (`ag/`) bu fikri izleyen küçük bir U-Net'tir; boş tepsiyi ek girdi
+  olarak alması ve boyutları bu projeye göre seçildi.

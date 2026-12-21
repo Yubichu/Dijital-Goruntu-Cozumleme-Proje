@@ -6,7 +6,7 @@ Eğitilmiş model (YOLO) ile:
 Klasik yöntemle ve kendi yoğunluk ağımızla da (aynı kameradan çekilmiş boş tepsi fotoğrafı gerekir):
     python say.py veri/ornek/ekmekli.jpg --bos veri/ornek/bos.jpg
 
-Çizilmiş sonuçlar fotoğrafın yanına "_yolo.jpg" ve "_klasik.jpg" ekiyle yazılır.
+Çizilmiş sonuçlar ciktilar/ klasörüne "_yolo.jpg" ve "_klasik.jpg" ekiyle yazılır.
 """
 
 import argparse
@@ -39,21 +39,25 @@ if __name__ == "__main__":
     ap.add_argument("--esik", type=float, default=0.4, help="YOLO güven eşiği (varsayılan 0.4)")
     a = ap.parse_args()
 
-    goruntu = cv2.imread(a.foto)
+    goruntu = klasik_sayim.goruntu_oku(a.foto)
     if goruntu is None:
         raise SystemExit("Fotoğraf okunamadı: " + a.foto)
-    ad = os.path.splitext(a.foto)[0]
+    # çizimler ayrı klasöre: veri/ klasörüne yazılırsa notebook'lar onları test fotoğrafı sanar
+    os.makedirs("ciktilar", exist_ok=True)
+    ad = os.path.join("ciktilar", os.path.splitext(os.path.basename(a.foto))[0])
 
     sayi, cizim = yolo_say(goruntu, esik=a.esik)
-    cv2.imwrite(ad + "_yolo.jpg", cizim)
+    if not klasik_sayim.goruntu_yaz(ad + "_yolo.jpg", cizim):
+        print("Uyarı: çizim kaydedilemedi:", ad + "_yolo.jpg")
     print("YOLO:", sayi, "ekmek  ->", ad + "_yolo.jpg")
 
     if a.bos:
-        bos = cv2.imread(a.bos)
+        bos = klasik_sayim.goruntu_oku(a.bos)
         if bos is None:
             raise SystemExit("Boş tepsi fotoğrafı okunamadı: " + a.bos)
         sayi, cizim = klasik_sayim.ekmek_say(goruntu, bos)
-        cv2.imwrite(ad + "_klasik.jpg", cizim)
+        if not klasik_sayim.goruntu_yaz(ad + "_klasik.jpg", cizim):
+            print("Uyarı: çizim kaydedilemedi:", ad + "_klasik.jpg")
         print("Klasik:", sayi, "ekmek  ->", ad + "_klasik.jpg")
 
         from ag.cikarim import ekmek_say_ag      # kendi yoğunluk ağımız (ag/), torch gerekir

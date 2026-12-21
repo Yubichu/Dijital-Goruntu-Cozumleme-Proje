@@ -44,8 +44,10 @@ def isle(kareler, bos, bolgeler, baslangic_zamani, hiz, iade_suresi, defter, can
         baslangic_zamani = datetime.fromisoformat(baslangic_zamani)
     baslangic_zamani = baslangic_zamani.replace(microsecond=0)
     denetle(bolgeler, bos.shape[1], bos.shape[0])
+    # firinci_tarafi: fırıncının kolunun girdiği kenar (bolgeler.json'da isteğe bağlı). Bilinmezse
+    # satıştan hemen sonra fırıncının eklediği 1-2 ekmek iade sanılabilir.
     sayaclar = [AlmaSayaci(kirp(bos, b["roi"]), baslangic_adet=b["baslangic"],
-                           firinci_tarafi=None, fps=hiz, iade_suresi=iade_suresi)
+                           firinci_tarafi=b.get("firinci_tarafi"), fps=hiz, iade_suresi=iade_suresi)
                 for b in bolgeler]
 
     # Gün başı: her bölgenin açılış stoğu
@@ -54,6 +56,9 @@ def isle(kareler, bos, bolgeler, baslangic_zamani, hiz, iade_suresi, defter, can
                                for b in bolgeler])
     try:
         for kare in kareler:
+            if kare.shape[:2] != bos.shape[:2]:
+                raise SystemExit(f"kamera görüntüsü {kare.shape[1]}x{kare.shape[0]}, boş tepsi fotoğrafı "
+                                 f"{bos.shape[1]}x{bos.shape[0]}: boş tepsiyi aynı kameradan, aynı çözünürlükte çekin")
             for sayac, bolge in zip(sayaclar, bolgeler):
                 onceki_uyari = sayac.uyari
                 for kare_no, tip, adet in sayac.kare_isle(kirp(kare, bolge["roi"])):
@@ -116,18 +121,25 @@ if __name__ == "__main__":
                     help="geri bırakma en çok kaç saniye sonra olabilir (varsayılan 60)")
     a = ap.parse_args()
 
-    bos = cv2.imread(a.bos)
+    bos = klasik_sayim.goruntu_oku(a.bos)
     if bos is None:
         raise SystemExit("boş tepsi fotoğrafı okunamadı: " + a.bos)
     if a.hiz <= 0:
         raise SystemExit("--hiz sıfırdan büyük olmalı")
-    bolgeler = bolgeleri_oku(a.bolgeler)
+    try:
+        bolgeler = bolgeleri_oku(a.bolgeler)
+    except (OSError, ValueError) as e:
+        raise SystemExit(str(e))
     baslangic = datetime.fromisoformat(a.zaman) if a.zaman else datetime.now()
     kaynak = int(a.video) if a.video.isdigit() else a.video
     gun = baslangic.strftime("%Y-%m-%d")
     if os.path.exists(a.defter) and any(s["zaman"][:10] == gun for s in olay_defteri.oku(a.defter)):
         raise SystemExit(f"{gun} günü {a.defter} içinde zaten var; başka bir --defter verin")
     kamera, atla, hiz = _ac(kaynak, a.hiz)
+    try:
+        denetle(bolgeler, bos.shape[1], bos.shape[0])
+    except ValueError as e:
+        raise SystemExit(str(e) + " (bölgeler boş tepsi fotoğrafının üstünde seçilmiş olmalı)")
     sayaclar = isle(_kareler(kamera, atla), bos, bolgeler, baslangic, hiz, a.iade_suresi, a.defter,
                     canli=isinstance(kaynak, int))
 

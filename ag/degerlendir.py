@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import os
 import time
 
 import numpy as np
 import torch
 
-from ag import VARSAYILAN_MODEL_YOLU
+from ag import VARSAYILAN_GELISTIRME_KLASORU, VARSAYILAN_MODEL_YOLU, VARSAYILAN_TEST_KLASORU
 from ag.cikarim import haritadan_say
 from ag.model import model_yukle
 from ag.veri import hazir_set_yukle
@@ -82,17 +83,21 @@ def rapor_yazdir(ad: str, sonuc: dict) -> None:
 def _ana() -> None:
     ayristirici = argparse.ArgumentParser(description="Yoğunluk ağı değerlendirme aracı")
     ayristirici.add_argument("--model", default=VARSAYILAN_MODEL_YOLU, help="Model dosya yolu")
-    ayristirici.add_argument("--gelistirme", default="../set-gelistirme", help="Geliştirme seti klasörü")
-    ayristirici.add_argument("--test", default="../set-test", help="Test seti klasörü")
+    ayristirici.add_argument("--gelistirme", default=VARSAYILAN_GELISTIRME_KLASORU, help="Geliştirme seti klasörü")
+    ayristirici.add_argument("--test", default=VARSAYILAN_TEST_KLASORU, help="Test seti klasörü")
     ayristirici.add_argument("--cihaz", default="cpu", help="Çalışma cihazı (cpu veya cuda)")
     ayristirici.add_argument("--yigin", type=int, default=16, help="Yığın boyutu")
     args = ayristirici.parse_args()
 
     model = model_yukle(args.model, cihaz=args.cihaz)
-    if args.gelistirme:
-        rapor_yazdir(f"GELİŞTİRME ({args.gelistirme})", seti_olc(args.gelistirme, model, args.cihaz, args.yigin))
-    if args.test:
-        rapor_yazdir(f"TEST ({args.test})", seti_olc(args.test, model, args.cihaz, args.yigin))
+    for ad, klasor in (("GELİŞTİRME", args.gelistirme), ("TEST", args.test)):
+        if not klasor:
+            continue
+        if not os.path.exists(os.path.join(klasor, "etiketler.json")):
+            print(f"{ad}: {klasor} bulunamadı, atlandı (üretmek için: python -m araclar.test_seti_uret "
+                  f"{klasor} --tohum {77 if ad == 'GELİŞTİRME' else 2024})")
+            continue
+        rapor_yazdir(f"{ad} ({klasor})", seti_olc(klasor, model, args.cihaz, args.yigin))
 
 
 if __name__ == "__main__":

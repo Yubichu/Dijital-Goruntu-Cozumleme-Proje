@@ -2,7 +2,7 @@
 
     python adimlar.py veri/ornek/ekmekli.jpg veri/ornek/bos.jpg
 
-Fotoğrafın yanına "_adimlar.png" ekiyle 6 resimlik bir tablo kaydeder. Her resmin başlığında
+ciktilar/ klasörüne "_adimlar.png" ekiyle 6 resimlik bir tablo kaydeder. Her resmin başlığında
 o adımı yapan klasik_sayim.py fonksiyonunun adı yazar.
 """
 
@@ -20,7 +20,7 @@ import klasik_sayim as ks
 
 def adimlari_ciz(goruntu, bos, cikti):
     g = ks.kucult(goruntu)
-    b = ks.kucult(bos)
+    b = ks.bos_kucult(bos, g)
 
     b_eslenmis = ks.isik_esle(g, b)                    # 1. boş tepsiyi şimdiki ışığa benzet
     fark = ks.renk_farki(g, b_eslenmis)                # 2. her pikselde renk ne kadar değişmiş
@@ -65,8 +65,9 @@ if __name__ == "__main__":
     ap.add_argument("bos", help="aynı yerden çekilmiş boş tepsi fotoğrafı")
     a = ap.parse_args()
 
-    goruntu, bos = cv2.imread(a.foto), cv2.imread(a.bos)
+    goruntu, bos = ks.goruntu_oku(a.foto), ks.goruntu_oku(a.bos)
     if goruntu is None or bos is None:
         raise SystemExit("Fotoğraf okunamadı.")
-    cikti = os.path.splitext(a.foto)[0] + "_adimlar.png"
+    os.makedirs("ciktilar", exist_ok=True)   # veri/ klasörü test fotoğraflarına ayrılmış
+    cikti = os.path.join("ciktilar", os.path.splitext(os.path.basename(a.foto))[0] + "_adimlar.png")
     print("Klasik:", adimlari_ciz(goruntu, bos, cikti), "ekmek  ->", cikti)

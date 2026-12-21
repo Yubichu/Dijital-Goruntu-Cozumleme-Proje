@@ -10,14 +10,20 @@ import os
 from collections import defaultdict
 
 import cv2
+import numpy as np
 
 _fn = None
 _klasor = None
 
 
+def _oku(dosya):
+    """Türkçe karakterli yolda da çalışan imread (Windows'ta cv2.imread açamaz)."""
+    return cv2.imdecode(np.fromfile(dosya, np.uint8), cv2.IMREAD_COLOR)
+
+
 def _calistir(e):
-    g = cv2.imread(os.path.join(_klasor, e["dosya"]))
-    b = cv2.imread(os.path.join(_klasor, e["bos"]))
+    g = _oku(os.path.join(_klasor, e["dosya"]))
+    b = _oku(os.path.join(_klasor, e["bos"]))
     try:
         return int(_fn(g, b, e))
     except Exception as hata:   # bir görüntüde hata olursa sayım 0 kabul edilir ve not düşülür

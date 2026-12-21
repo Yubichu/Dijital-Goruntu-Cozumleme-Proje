@@ -37,7 +37,9 @@ class HareketKilidi:
 
     def guncelle(self, kare):
         """Kareyi inceler. True: görüntü sakin, sayım yenilenebilir."""
-        gri = cv2.GaussianBlur(cv2.cvtColor(kare, cv2.COLOR_BGR2GRAY), (7, 7), 0)
+        if kare.ndim == 3:   # renkli (BGR ya da BGRA) kare griye çevrilir; gri kare olduğu gibi kalır
+            kare = cv2.cvtColor(kare, cv2.COLOR_BGRA2GRAY if kare.shape[2] == 4 else cv2.COLOR_BGR2GRAY)
+        gri = cv2.GaussianBlur(kare, (7, 7), 0)
         oran = hareket_orani(gri, self.onceki_gri, self.piksel_esigi)
         self.onceki_gri = gri
         if oran > self.oran_esigi:

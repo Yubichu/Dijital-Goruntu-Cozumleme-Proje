@@ -9,6 +9,8 @@ import torch
 from torch.utils.data import DataLoader
 
 from ag import (
+    VARSAYILAN_GELISTIRME_KLASORU,
+    VARSAYILAN_TEST_KLASORU,
     GAUSS_SIGMA,
     GIRIS_GENISLIK,
     GIRIS_YUKSEKLIK,
@@ -24,7 +26,7 @@ from ag.veri import EgitimVeriSeti, hazir_set_yukle
 
 def egit(
     veri_klasoru: str = VARSAYILAN_VERI_KLASORU,
-    gelistirme_klasoru: str = "../set-gelistirme",
+    gelistirme_klasoru: str = VARSAYILAN_GELISTIRME_KLASORU,
     model_yolu: str = VARSAYILAN_MODEL_YOLU,
     tur: int = 60,
     yigin: int = 16,
@@ -33,6 +35,9 @@ def egit(
     tohum: int = 42,
 ) -> dict:
     """Modeli eğitir, geliştirme setinde seçer ve en iyi ağırlıkları kaydeder."""
+    # erken durdurma test setinde yapılırsa test sonucu anlamını yitirir
+    if os.path.abspath(gelistirme_klasoru) == os.path.abspath(VARSAYILAN_TEST_KLASORU):
+        raise ValueError("Geliştirme seti olarak test seti verilemez: " + gelistirme_klasoru)
     torch.manual_seed(tohum)
     np.random.seed(tohum)
     cihaz = "cuda" if torch.cuda.is_available() else "cpu"
@@ -156,7 +161,7 @@ def egit(
 def _argumanlari_coz() -> argparse.Namespace:
     cozucu = argparse.ArgumentParser(description="Yoğunluk haritası ağı eğitimi")
     cozucu.add_argument("--veri", default=VARSAYILAN_VERI_KLASORU)
-    cozucu.add_argument("--gelistirme", default="../set-gelistirme")
+    cozucu.add_argument("--gelistirme", default=VARSAYILAN_GELISTIRME_KLASORU)
     cozucu.add_argument("--cikti", default=VARSAYILAN_MODEL_YOLU)
     cozucu.add_argument("--tur", type=int, default=60)
     cozucu.add_argument("--yigin", type=int, default=16)

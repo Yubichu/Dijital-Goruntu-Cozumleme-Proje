@@ -29,13 +29,19 @@ GENISLIK, YUKSEKLIK = 1536, 1024          # tepsi fotoğraflarıyla aynı boyut
 _somunlar = None
 
 
+def _oku(dosya, bayrak=cv2.IMREAD_COLOR):
+    """cv2.imread Windows'ta Türkçe karakterli yolu açamaz; dosya önce bayt olarak okunur."""
+    return cv2.imdecode(np.fromfile(dosya, np.uint8), bayrak)
+
+
 def _somun_parcalari():
-    """Gerçek fotoğraflardan kesilmiş somunları (BGR, alfa) listesi olarak yükler."""
+    """Somun kesitlerini (BGR, alfa) listesi olarak yükler. Kesitler projenin 25 tepsi
+    fotoğrafından (01-05'teki, yapay zekâyla üretilmiş fotoğraflar) GrabCut ile kesildi."""
     global _somunlar
     if _somunlar is None:
         _somunlar = []
         for dosya in sorted(glob.glob(os.path.join(KLASOR, "parcalar", "somun_*.png"))):
-            p = cv2.imread(dosya, cv2.IMREAD_UNCHANGED)
+            p = _oku(dosya, cv2.IMREAD_UNCHANGED)
             _somunlar.append((p[..., :3].astype(np.float32), p[..., 3].astype(np.float32) / 255))
     return _somunlar
 
@@ -456,7 +462,7 @@ def arka_plan(rng, tur=None):
         tur = turler[rng.integers(len(turler))]
     h, w = YUKSEKLIK, GENISLIK
     if tur == "gercek_tepsi":
-        g = cv2.imread(os.path.join(KLASOR, "bos_tepsi.jpg")).astype(np.float32)
+        g = _oku(os.path.join(KLASOR, "bos_tepsi.jpg")).astype(np.float32)
         return g, tur     # sabit kamera: tepsi her zaman aynı yerde, aynalanmaz
     if tur in ("tahta", "tahta_koyu"):
         L = rng.uniform(45, 60) if tur == "tahta" else rng.uniform(18, 30)

@@ -4,7 +4,7 @@
 """
 
 import argparse
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import olay_defteri
 
@@ -70,13 +70,18 @@ def saatlik_satis(satirlar, gun, kapanis_saati="20:00"):
     return sonuc
 
 
+BOSALMA_EKI = 3   # raf kapanıştan önce boşaldıysa talep satıştan fazladır: o günün satışına eklenir
+
+
 def uretim_onerisi(satislar, bosalmalar, guvenlik_payi=3):
-    """Geçmiş günlerin ortalaması; raf boşalan günün satışına 3 eklenir."""
+    """Geçmiş günlerin ortalaması + güvenlik payı.
+    İki ek ayrı şeydir: BOSALMA_EKI yalnız raf erken boşalan günlerin satışını düzeltir (o gün
+    gelen ama ekmek bulamayan müşteriler satışa yansımadı); guvenlik_payi her öneriye bir kez eklenir."""
     if not satislar:
         return None
-    duzeltilmis = [satis + 3 if bosaldi else satis
+    duzeltilmis = [satis + BOSALMA_EKI if bosaldi else satis
                    for satis, bosaldi in zip(satislar, bosalmalar)]
-    return round(sum(duzeltilmis) / len(duzeltilmis)) + guvenlik_payi
+    return max(0, round(sum(duzeltilmis) / len(duzeltilmis)) + guvenlik_payi)
 
 
 def gun_icin_oneri(satirlar, hedef_gun, guvenlik_payi=3, kapanis_saati="20:00"):
@@ -111,7 +116,17 @@ def main():
     ayar.add_argument("--guvenlik-payi", dest="guvenlik_payi", type=int, default=3)
     secim = ayar.parse_args()
 
-    satirlar = olay_defteri.oku(secim.defter)
+    try:
+        kapanis = datetime.strptime(secim.kapanis_saati, "%H:%M")
+    except ValueError:
+        raise SystemExit("--kapanis-saati SS:DD biçiminde olmalı, ör. 20:00")
+    secim.kapanis_saati = kapanis.strftime("%H:%M")      # 7:00 -> 07:00 (metin karşılaştırması için)
+    try:
+        satirlar = olay_defteri.oku(secim.defter)
+    except (OSError, ValueError) as e:
+        raise SystemExit(str(e))
+    if not satirlar:
+        raise SystemExit("defter boş: " + secim.defter)
     gun = secim.gun or satirlar[-1]["zaman"][:10]
 
     for tur, o in gunluk_ozet(satirlar, gun, secim.kapanis_saati).items():

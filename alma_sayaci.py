@@ -42,7 +42,8 @@ Arka arkaya birkaç sıra dizilen raflar için 'serit' modu: bkz. SeritSayaci.
 import cv2
 import numpy as np
 
-from klasik_sayim import EN_KUCUK_ALAN, kucult, temiz_maske, bloklari_bul, birim_alan_tahmin, ekmek_say
+from klasik_sayim import (EN_KUCUK_ALAN, kucult, temiz_maske, bloklari_bul, birim_alan_tahmin, ekmek_say,
+                          goruntu_oku)
 
 HAREKET_GENISLIK = 320      # hareket takibi bu genişlikte yapılır (hızlı)
 HAREKET_ESIGI = 0.15        # göreli renk farkı bunu geçerse piksel "değişti"
@@ -58,6 +59,10 @@ ACILIS_ESIGI = 30.0         # açılışta maske eşiği bunu geçerse ekmekler 
 
 def _kucuk(kare):
     """Hareket takibi için küçük, bulanık, renkli kare."""
+    if kare.ndim == 2:
+        kare = cv2.cvtColor(kare, cv2.COLOR_GRAY2BGR)
+    elif kare.shape[2] == 4:
+        kare = cv2.cvtColor(kare, cv2.COLOR_BGRA2BGR)
     h, w = kare.shape[:2]
     k = cv2.resize(kare, (HAREKET_GENISLIK, int(h * HAREKET_GENISLIK / w)), interpolation=cv2.INTER_AREA)
     return cv2.GaussianBlur(k.astype(np.float32), (5, 5), 0)
@@ -151,6 +156,9 @@ class AlmaSayaci:
                         aynı taraftan yapılır, kolun yönü bir şey söylemez.
         iade_suresi   : saniye. Gelen ekmek, ancak bu süre içinde alınmış bir ekmek varsa "birakildi"
                         sayılır; daha sonra gelen "eklendi" olur. None: süre sınırı yok."""
+        if birim_alan is not None and not (np.isfinite(birim_alan) and birim_alan > 0):
+            raise ValueError("birim_alan pozitif bir sayı olmalı: " + str(birim_alan))
+        self._bos_orj = bos
         self.bos = kucult(bos)
         self._bos_kucuk = _kucuk(bos)
         self.birim_alan = birim_alan
@@ -317,6 +325,7 @@ class AlmaSayaci:
                 self.alinan += giden
                 self.sayac += giden
                 self._acik_alim += giden
+                self._alim_kareleri += [self._kare_no] * giden
                 yeni.append((self._kare_no, "alindi", giden))
             if gelen:
                 self.eklenen += gelen
@@ -387,6 +396,11 @@ class AlmaSayaci:
     # -- ana işlev ----------------------------------------------------------------------------
     def kare_isle(self, kare):
         """Bir kare işler, bu karede kesinleşen olayları döndürür."""
+        if kare.shape[:2] != self._bos_orj.shape[:2]:
+            # boş tepsi fotoğrafı kameradan farklı çözünürlükte çekilmiş: kare boyuna getir
+            self._bos_orj = cv2.resize(self._bos_orj, (kare.shape[1], kare.shape[0]), interpolation=cv2.INTER_AREA)
+            self.bos = kucult(self._bos_orj)
+            self._bos_kucuk = _kucuk(self._bos_orj)
         self._kare_no += 1
         gri = _kucuk(kare)
         if self._onceki_gri is None:
@@ -545,11 +559,15 @@ if __name__ == "__main__":
     ap.add_argument("--kayit", default="olaylar.csv", help="olayların yazılacağı CSV")
     a = ap.parse_args()
 
-    bos = cv2.imread(a.bos)
+    bos = goruntu_oku(a.bos)
     if bos is None:
         raise SystemExit("boş tepsi fotoğrafı okunamadı: " + a.bos)
+    if a.hiz <= 0:
+        raise SystemExit("--hiz sıfırdan büyük olmalı")
     kaynak = int(a.video) if a.video.isdigit() else a.video
     kamera = cv2.VideoCapture(kaynak)
+    if not kamera.isOpened():
+        raise SystemExit("video/kamera açılamadı: " + a.video)
     fps = kamera.get(cv2.CAP_PROP_FPS) or 30
     atla = max(1, int(round(fps / a.hiz)))
     sayac = AlmaSayaci(bos, birim_alan=a.birim_alan, baslangic_adet=a.baslangic,

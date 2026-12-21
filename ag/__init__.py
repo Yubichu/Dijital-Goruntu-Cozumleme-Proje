@@ -19,3 +19,7 @@ import os as _os
 _PROJE = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
 VARSAYILAN_VERI_KLASORU = _os.path.join(_PROJE, "veri", "sentetik", "ag_egitim")
 VARSAYILAN_MODEL_YOLU = _os.path.join(_PROJE, "modeller", "yogunluk_agi.pt")
+# Test seti: 06/09 üretir (tohum 2024). Geliştirme seti (erken durdurma için, tohum 77):
+#   python -m araclar.test_seti_uret veri/sentetik/gelistirme_seti --tohum 77
+VARSAYILAN_TEST_KLASORU = _os.path.join(_PROJE, "veri", "sentetik", "test_seti")
+VARSAYILAN_GELISTIRME_KLASORU = _os.path.join(_PROJE, "veri", "sentetik", "gelistirme_seti")

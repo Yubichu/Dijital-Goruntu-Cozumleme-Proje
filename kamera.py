@@ -110,7 +110,7 @@ if __name__ == "__main__":
     roi = roi_coz(a.roi) if a.roi else None
     bos = None
     if a.bos:
-        bos = cv2.imread(a.bos)
+        bos = klasik_sayim.goruntu_oku(a.bos)
         if bos is None:
             raise SystemExit("Boş tepsi fotoğrafı okunamadı: " + a.bos)
 
@@ -121,7 +121,7 @@ if __name__ == "__main__":
 
     yontem = "Klasik" if bos is not None else "YOLO"     # boş tepsi verildiyse klasik
     birim_alan = None               # bir ekmeğin alanı ("k" ile ölçülür)
-    son_sayilar = deque(maxlen=5)   # sayı titremesin diye son 5 sayımın ortancası gösterilir
+    son_sayilar = deque(maxlen=5)   # YOLO her karede sayar: titremesin diye son 5 sayının ortancası
     kilit = hareket.HareketKilidi()
     onceki_sakin = False            # kilit her sakin karede True der; sayım yalnız ilk sakin karede
     son_cizim = None                # klasik yöntemin son çizimi (görüntü sakin kaldıkça gösterilir)
@@ -134,6 +134,9 @@ if __name__ == "__main__":
         if bos is not None and bos.shape != kare.shape:
             bos = cv2.resize(bos, (kare.shape[1], kare.shape[0]))   # dosyadan gelen boş tepsi
 
+        if roi is not None and roi_kirp(kare, roi).size == 0:
+            print("Tepsi sınırı görüntünün dışında kaldı, tüm kare kullanılıyor:", roi)
+            roi = None
         kare_roi = roi_kirp(kare, roi)
         hareket_var = False
         if yontem == "YOLO":
@@ -163,6 +166,8 @@ if __name__ == "__main__":
                         sayi, cizim_k = klasik_sayim.ekmek_say(kare_roi, bos_roi, birim_alan)
                         # klasik çizim 800 piksel genişlikte: kare boyuna geri getir
                         son_cizim = cv2.resize(cizim_k, (kare_roi.shape[1], kare_roi.shape[0]))
+                    # hareket kilidi titremeyi zaten önlüyor: her sakinleşmede yeni sayı hemen gösterilir
+                    son_sayilar.clear()
                     son_sayilar.append(sayi)
                 onceki_sakin = sakin
                 cizim_roi = son_cizim.copy() if son_cizim is not None else kare_roi.copy()
@@ -235,7 +240,9 @@ if __name__ == "__main__":
         if tus == ord("s"):
             kayit_no += 1
             ad = "kamera_" + str(kayit_no) + ".jpg"
-            cv2.imwrite(ad, cizim)
+            if not klasik_sayim.goruntu_yaz(ad, cizim):
+                print("Kaydedilemedi:", ad)
+                continue
             print("Kaydedildi:", ad)
 
     kamera.release()
