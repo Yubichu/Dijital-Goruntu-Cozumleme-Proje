@@ -10,7 +10,7 @@ import numpy as np
 import torch
 
 from ag import VARSAYILAN_GELISTIRME_KLASORU, VARSAYILAN_MODEL_YOLU, VARSAYILAN_TEST_KLASORU
-from ag.cikarim import haritadan_say
+from ag.cikarim import haritadan_say, haritalari_uret
 from ag.model import model_yukle
 from ag.veri import hazir_set_yukle
 
@@ -30,12 +30,11 @@ def seti_olc(klasor: str, model, cihaz: str = "cpu", yigin: int = 16) -> dict:
         girdi_np = np.stack([k["girdi"] for k in dilim], axis=0)
         girdi_t = torch.from_numpy(girdi_np).to(cihaz)
         t0 = time.perf_counter()
-        with torch.no_grad():
-            haritalar = model(girdi_t).detach().cpu().numpy()
+        haritalar = haritalari_uret(model, girdi_t)
         sure_sn += time.perf_counter() - t0
 
         for j, k in enumerate(dilim):
-            bulunan, ham = haritadan_say(haritalar[j, 0])
+            bulunan, ham = haritadan_say(haritalar[j])
             gercek = k["sayi"]
             hata = abs(bulunan - gercek)
             tam = int(bulunan == gercek)

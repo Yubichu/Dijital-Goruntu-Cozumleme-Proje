@@ -19,9 +19,11 @@ Proje üç yöntemle ekmek sayıyor:
 |---|---|
 | `09_yogunluk_agi.ipynb` | Kendi tasarladığımız küçük U-Net (`ag/`, ~454 bin parametre). Kutu çizmek yerine her ekmeğin yerine toplamı yaklaşık 1 olan bir tepe koymayı öğrenir; haritanın toplamı ekmek sayısıdır. Girdi: fotoğraf + boş tepsi |
 
-Yalnız yapay sahnelerle, iki aşamada eğitildi. İlk ağ yapay testte iyi, gerçek fotoğrafta kötüydü. İkinci aşamada
+Yalnız yapay sahnelerle, üç aşamada eğitildi. İlk ağ yapay testte iyi, gerçek fotoğrafta kötüydü. İkinci aşamada
 eğitim sahneleri telefon çekimine benzetildi (`ag/telefon_sahne.py`: zemin, yandan bakış, lamba yansıması, kaymış
-boş tepsi, kırıntı) ve eğitime ilk ağın ağırlıklarından devam edildi; ağın yapısı değişmedi.
+boş tepsi, kırıntı) ve eğitime ilk ağın ağırlıklarından devam edildi. Üçüncü aşamada ekmeklerin
+küçük göründüğü sahneler eklendi. Ağın yapısı değişmedi. Sayarken her fotoğrafa bir düz, bir aynalı bakılıp ortalaması alınır.
+Eğitim PyTorch ile yazıldı; Keras'taki `compile` / `fit` adımlarının karşılıkları 09'daki tabloda.
 
 ## 2. Klasik yöntem
 
@@ -161,9 +163,9 @@ Hazır boş tepsi fotoğrafı ve tepsi sınırı komut satırından da verilebil
 | Test | Eski yöntem (01-05) | Klasik (06) | Hazır model, YOLO (07) | **Kendi ağımız (09)** |
 |---|---|---|---|---|
 | Projenin 25 fotoğrafı (beyaz somun, yapay zekâyla üretilmiş) | 25/25 ¹ | 4/25, kalibreli 9/25 ² | 24/25 ³ | 25/25 ³ (ilk ağ 6/25) |
-| 210 yapay tepsi sahnesi, 15 ekmek türü | 7/210 | 128/210, kalibreli 150/210 | 203/210 ⁴ | 205/210 (ilk ağ 203/210) |
+| 210 yapay tepsi sahnesi, 15 ekmek türü | 7/210 | 128/210, kalibreli 150/210 | 203/210 ⁴ | 208/210 (ilk ağ 203/210) |
 | 281 gerçek fotoğraf (LVIS doğrulama bölümü) | | uygulanamaz ⁵ | 83/281 tam doğru, ort. hata 2.1 ⁶ | ölçülmedi ⁵ |
-| Evde çekilen video, 66 kare (46 boş, 20 tek ekmekli) ⁷ | | 11/66, kalibreli 55/66 | 66/66 | 64/66 (ilk ağ 18/66) |
+| Evde çekilen video, 66 kare (46 boş, 20 tek ekmekli) ⁷ | | 11/66, kalibreli 55/66 | 66/66 | 66/66 (ilk ağ 18/66) |
 
 **Bu sayılar nasıl okunmalı:**
 
@@ -190,15 +192,15 @@ Hazır boş tepsi fotoğrafı ve tepsi sınırı komut satırından da verilebil
   klasik yöntemin kalibrasyonu da bu karelerden biriyle yapıldı, ilk kare de hem boş tepsi fotoğrafı hem test karesi. Boş tepsi her
   karede görüntüye oturtuldu. Ölçüm: `python -m araclar.video_olc video.mp4` (video depoda değil). Video ve
   evdeki fotoğraflar eğitimde ve tur seçiminde kullanılmadı; ama ağın 2. aşamasında eklenen farklar (yansıma, zemin,
-  yandan bakış) bu çekimlere bakılarak belirlendi, yani tam bağımsız bir test değil.
+  yandan bakış) bu çekimlere bakılarak belirlendi; 3. aşamada da videoda kötüleşen iki deneme ağı alınmadı. Yani tam bağımsız bir test değil.
 
 **Gerçek fotoğraf denemesi** (`veri/gercek/`, evde telefonla çekildi, telefon elde; boş tepsi ve ekmekli tepsi
 ayrı ayrı çekildiği için tepsi iki fotoğrafta birkaç santim kayık):
 
 | Fotoğraf | Gerçek | YOLO | Klasik (boş tepsi oturtularak) | Klasik (oturtmadan) | Kendi ağımız (ilk ağ) |
 |---|---|---|---|---|---|
-| `ust_ekmek.jpg` (tepeden) | 1 | 1 | 1 | 0 | 1 (4) |
-| `yan_ekmek.jpg` (yandan) | 1 | 1 | 1 | 21 | 2 (2) |
+| `ust_ekmek.jpg` (tepeden) | 1 | 1 | 1 | 0 | 1 (3) |
+| `yan_ekmek.jpg` (yandan) | 1 | 1 | 1 | 21 | 1 (3) |
 | `ust_bos.jpg`, `yan_bos.jpg` (boş) | 0 | 0 | | | |
 
 ```
@@ -209,7 +211,7 @@ python say.py veri/gercek/ust_ekmek.jpg --bos veri/gercek/ust_bos.jpg
 ORB ile ortak noktalar bulunur, RANSAC ile perspektif dönüşümü hesaplanır). Sabit kamerada buna gerek yoktur
 (tepsi 8 pikselden az kaymışsa dokunulmaz; 210 yapay sahnede 128 yerine 127). Aynı denemenin elde çekilmiş
 videosunun sonuçları yukarıdaki tabloda (⁷). Alma sayacı görüntü sürekli oynadığı için bu videoda kullanılamadı;
-onun için kamera sabitlenmelidir. Yandan çekilen fotoğrafta ağımız tek ekmeği ikiye bölüyor.
+onun için kamera sabitlenmelidir.
 
 Alma sayacı (08), yapay videolarda: tepside fırıncının tarafı biliniyorsa 12 videonun 11'inde,
 çok sıralı rafta 8 videonun 8'inde "net alınan ekmek" (alınan − bırakılan) tam doğru. Gün boyu takip, yan
@@ -249,10 +251,11 @@ yalnız evdeki tek ekmekli çekimle denendi, birden çok gerçek ekmekle denenme
 YOLO (07) ayrıca gerçek fotoğraflarda (Open Images, LVIS) ölçüldü.
 Hepsi fırının kendi kamerasıyla yeniden doğrulanmalı.
 
-Ağımızın bilinen sınırları: tepsiyi boydan boya kaplayan tek ekmeği bazen ikiye bölüyor. Girdi 384×256'ya (3:2)
-getirilir (dikey fotoğraf önce döndürülür); ekmekler yarı boyda görününce doğruluk düşüyor (210 yapay sahnede 205 yerine 155).
-Boş tepsi girdisinden az yararlanıyor: yerine siyah görüntü verilince 210 sahnenin 199'u, videodaki 66 karenin
-66'sı yine doğru. Yani ekmeği asıl fotoğrafın kendisinden tanıyor.
+Ağımızın bilinen sınırları: tepsiyi boydan boya kaplayan tek ekmeği ikiye bölmeye yatkın (evdeki fotoğraflarda 1 diyor ama
+harita toplamı 1,17 ve 1,25). Girdi 384×256'ya (3:2)
+getirilir (dikey fotoğraf önce döndürülür); ekmekler yarı boyda görününce doğruluk düşüyor (210 yapay sahnede 208 yerine 184).
+Boş tepsi girdisinden az yararlanıyor: yerine siyah görüntü verilince 210 sahnenin 200'ü, videodaki 66 karenin
+64'ü yine doğru. Yani ekmeği asıl fotoğrafın kendisinden tanıyor.
 
 ## Kaynaklar
 

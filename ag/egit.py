@@ -33,29 +33,31 @@ def egit(
     ogrenme_orani: float = 1e-3,
     sabir: int = 12,
     tohum: int = 42,
-    ek_veri: str | None = None,
-    ek_gelistirme: str | None = None,
+    ek_veri: list[str] | None = None,
+    ek_gelistirme: list[str] | None = None,
     baslangic_modeli: str | None = None,
 ) -> dict:
     """Modeli eğitir, geliştirme setinde seçer ve en iyi ağırlıkları kaydeder.
-    ek_veri / ek_gelistirme : telefon görünümlü sahneler (ag.veri --telefon); ötekilere eklenir.
+    ek_veri / ek_gelistirme : ek sahne klasörleri (ag.veri --telefon / --kucuk); ötekilere eklenir.
     baslangic_modeli        : verilirse eğitim rastgele değil bu ağırlıklardan başlar."""
     # erken durdurma test setinde yapılırsa test sonucu anlamını yitirir
     if os.path.abspath(gelistirme_klasoru) == os.path.abspath(VARSAYILAN_TEST_KLASORU):
         raise ValueError("Geliştirme seti olarak test seti verilemez: " + gelistirme_klasoru)
-    if ek_veri and ek_gelistirme and os.path.abspath(ek_veri) == os.path.abspath(ek_gelistirme):
-        raise ValueError("Ek eğitim ve ek geliştirme seti aynı klasör olamaz: " + ek_veri)
+    ek_veri, ek_gelistirme = ek_veri or [], ek_gelistirme or []
+    ortak = {os.path.abspath(k) for k in ek_veri} & {os.path.abspath(k) for k in ek_gelistirme}
+    if ortak:
+        raise ValueError("Ek eğitim ve ek geliştirme seti aynı klasör olamaz: " + ", ".join(ortak))
     torch.manual_seed(tohum)
     np.random.seed(tohum)
     cihaz = "cuda" if torch.cuda.is_available() else "cpu"
 
     veri_seti = EgitimVeriSeti(veri_klasoru, artirma=True)
     if ek_veri:
-        veri_seti = ConcatDataset([veri_seti, EgitimVeriSeti(ek_veri, artirma=True)])
+        veri_seti = ConcatDataset([veri_seti] + [EgitimVeriSeti(k, artirma=True) for k in ek_veri])
     yukleyici = DataLoader(veri_seti, batch_size=yigin, shuffle=True, num_workers=0)
     gelistirme = hazir_set_yukle(gelistirme_klasoru)
-    if ek_gelistirme:
-        gelistirme += npy_set_yukle(ek_gelistirme)
+    for k in ek_gelistirme:
+        gelistirme += npy_set_yukle(k)
 
     if not gelistirme:
         raise ValueError("Geliştirme seti boş: en iyi tur seçilemez")
@@ -183,8 +185,8 @@ def _argumanlari_coz() -> argparse.Namespace:
     cozucu.add_argument("--lr", type=float, default=1e-3)
     cozucu.add_argument("--sabir", type=int, default=12)
     cozucu.add_argument("--tohum", type=int, default=42)
-    cozucu.add_argument("--ek-veri", help="telefon görünümlü eğitim seti (ag.veri --telefon)")
-    cozucu.add_argument("--ek-gelistirme", help="telefon görünümlü geliştirme seti")
+    cozucu.add_argument("--ek-veri", nargs="+", help="ek eğitim setleri (ag.veri --telefon / --kucuk)")
+    cozucu.add_argument("--ek-gelistirme", nargs="+", help="ek geliştirme setleri")
     cozucu.add_argument("--baslangic", help="eğitime bu modelin ağırlıklarından başla")
     return cozucu.parse_args()
 

@@ -19,7 +19,7 @@ from ag import (
     VARSAYILAN_VERI_KLASORU,
     YASAKLI_TOHUMLAR,
 )
-from ag.telefon_sahne import CH, CW, telefon_sahnesi
+from ag.telefon_sahne import CH, CW, _zemin, telefon_sahnesi
 from araclar.sentetik_veri import GENISLIK, TURLER, YUKSEKLIK, jpeg, sahne_uret
 
 
@@ -133,18 +133,55 @@ def _tek_telefon_sahnesi(gorev: tuple) -> tuple[np.ndarray, np.ndarray, np.ndarr
     return g, b, hedef_harita_uret(merkezler, CW, CH)
 
 
-def telefon_seti_uret(hedef_klasor: str, adet: int, tohum: int, islemci: int = 4) -> None:
-    """Telefon görünümlü sahneleri egitim_seti_uret ile aynı .npy biçiminde kaydeder."""
+def _tek_kucuk_sahne(gorev: tuple) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Ekmeklerin küçük göründüğü sahne (kamera uzakta): bir sahne 0,35-0,8 katına küçültülüp
+    görüntünün rastgele bir yerine konur; çevresi zemin dokusu ya da kenarın uzatılmışıdır."""
+    cv2.setNumThreads(1)
+    i, tohum = gorev
+    rng = np.random.default_rng([tohum, i])
+    if rng.random() < 0.5:
+        goruntu, bos, merkezler = telefon_sahnesi(rng)
+    else:
+        goruntu, bos, maskeler, _, _ = sahne_uret(
+            rng, tur=list(TURLER)[rng.integers(len(TURLER))], adet=int(rng.integers(0, 13)),
+            dizilim=str(rng.choice(["ayrik", "degen", "yigin"], p=[0.2, 0.3, 0.5])), isik=True,
+            karisik=bool(rng.random() < 0.18))
+        merkezler = [m for maske in maskeler if (m := maske_merkezi(maske)) is not None]
+    h, w = goruntu.shape[:2]
+    oran = rng.uniform(0.35, 0.8)
+    kw, kh = int(GIRIS_GENISLIK * oran), int(GIRIS_YUKSEKLIK * oran)
+    x, y = int(rng.integers(0, GIRIS_GENISLIK - kw + 1)), int(rng.integers(0, GIRIS_YUKSEKLIK - kh + 1))
+    zemin = None
+    if rng.random() < 0.6:
+        zemin = cv2.resize(np.clip(_zemin(rng), 0, 255).astype(np.float32), (GIRIS_GENISLIK, GIRIS_YUKSEKLIK),
+                           interpolation=cv2.INTER_AREA)
+    sonuc = []
+    for resim in (goruntu, bos):
+        kucuk = cv2.resize(resim, (kw, kh), interpolation=cv2.INTER_AREA)
+        if zemin is None:
+            tuval = cv2.copyMakeBorder(kucuk, y, GIRIS_YUKSEKLIK - kh - y, x, GIRIS_GENISLIK - kw - x,
+                                       cv2.BORDER_REPLICATE)
+        else:
+            tuval = np.clip(zemin * rng.uniform(0.85, 1.15), 0, 255).astype(np.uint8)
+            tuval[y:y + kh, x:x + kw] = kucuk
+        sonuc.append(jpeg(tuval, int(rng.integers(75, 96))))
+    merkezler = [(x + cx * kw / w, y + cy * kh / h) for cx, cy in merkezler]
+    return sonuc[0], sonuc[1], hedef_harita_uret(merkezler, GIRIS_GENISLIK, GIRIS_YUKSEKLIK)
+
+
+def telefon_seti_uret(hedef_klasor: str, adet: int, tohum: int, islemci: int = 4, kucuk: bool = False) -> None:
+    """Telefon görünümlü (kucuk=True: küçük görünen ekmekli) sahneleri egitim_seti_uret ile aynı
+    .npy biçiminde kaydeder."""
     if tohum in YASAKLI_TOHUMLAR:
         raise ValueError(f"Yasaklı tohum kullanılamaz: {tohum}")
     with Pool(islemci) as havuz:
-        sonuclar = havuz.map(_tek_telefon_sahnesi, [(i, tohum) for i in range(adet)], chunksize=8)
+        sonuclar = havuz.map(_tek_kucuk_sahne if kucuk else _tek_telefon_sahnesi, [(i, tohum) for i in range(adet)], chunksize=8)
     klasor = Path(hedef_klasor)
     klasor.mkdir(parents=True, exist_ok=True)
     for ad, k in (("goruntuler", 0), ("boslar", 1), ("hedefler", 2)):
         np.save(klasor / (ad + ".npy"), np.stack([s[k] for s in sonuclar]))
     (klasor / "meta.json").write_text(
-        json.dumps({"adet": adet, "tohum": tohum, "tur": "telefon"}, indent=2), encoding="utf-8")
+        json.dumps({"adet": adet, "tohum": tohum, "tur": "kucuk" if kucuk else "telefon"}, indent=2), encoding="utf-8")
 
 
 def npy_set_yukle(klasor: str) -> list[dict]:
@@ -283,11 +320,13 @@ if __name__ == "__main__":
     ayristirici.add_argument("--islemci", type=int, default=4)
     ayristirici.add_argument("--telefon", action="store_true",
                              help="telefonla çekilmiş gibi sahneler üret (ag/telefon_sahne.py)")
+    ayristirici.add_argument("--kucuk", action="store_true",
+                             help="ekmeklerin küçük göründüğü sahneler üret (kamera uzakta)")
     arg = ayristirici.parse_args()
 
-    if arg.telefon:
-        telefon_seti_uret(arg.hedef, arg.adet, arg.tohum, arg.islemci)
-        print(f"{arg.adet} telefon sahnesi -> {arg.hedef}")
+    if arg.telefon or arg.kucuk:
+        telefon_seti_uret(arg.hedef, arg.adet, arg.tohum, arg.islemci, arg.kucuk)
+        print(f"{arg.adet} {'küçük ekmekli' if arg.kucuk else 'telefon'} sahne -> {arg.hedef}")
         raise SystemExit
     print(f"Eğitim seti üretiliyor: {arg.adet} sahne (tohum={arg.tohum}, işlemci={arg.islemci})...")
     meta = egitim_seti_uret(arg.hedef, arg.adet, arg.tohum, arg.islemci)

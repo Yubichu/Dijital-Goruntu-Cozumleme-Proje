@@ -20,18 +20,30 @@ def haritadan_say(harita: np.ndarray) -> tuple[int, float]:
     return sayi, ham
 
 
+def haritalari_uret(model, girdiler: torch.Tensor, ayna: bool = True) -> np.ndarray:
+    """(B, 6, 256, 384) girdiler için (B, 64, 96) yoğunluk haritaları.
+
+    ayna=True: ağ her fotoğrafa iki kez bakar (düz ve soldan sağa çevrilmiş). İkinci harita geri
+    çevrilip ikisinin ortalaması alınır; iki bakışın farklı küçük hataları birbirini azaltır."""
+    with torch.no_grad():
+        harita = model(girdiler)
+        if ayna:
+            harita = (harita + model(girdiler.flip(3)).flip(3)) / 2
+    return harita[:, 0].cpu().numpy()
+
+
 def ekmek_say_ag(
     goruntu_bgr: np.ndarray,
     bos_bgr: np.ndarray,
     model,
     cihaz: str = "cpu",
     ayrinti: bool = False,
+    ayna: bool = True,
 ) -> int | tuple[int, float, np.ndarray]:
     """Tek görüntü ve boş tepsi için ağ çıkarımı yaparak ekmek sayar."""
     x = girdi_hazirla(goruntu_bgr, bos_bgr)
     t = torch.from_numpy(x[None, ...]).to(cihaz)
-    with torch.no_grad():
-        harita = model(t)[0, 0].detach().cpu().numpy()
+    harita = haritalari_uret(model, t, ayna)[0]
     sayi, ham = haritadan_say(harita)
     if ayrinti:
         return sayi, ham, harita
