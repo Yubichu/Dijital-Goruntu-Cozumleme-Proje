@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import argparse
 
+import cv2
 import numpy as np
 import torch
 
-from ag import VARSAYILAN_MODEL_YOLU
+from ag import GAUSS_SIGMA, VARSAYILAN_MODEL_YOLU
 from ag.model import model_yukle
 from ag.veri import girdi_hazirla, goruntu_oku_bgr
 
@@ -35,6 +36,19 @@ def ekmek_say_ag(
     if ayrinti:
         return sayi, ham, harita
     return sayi
+
+
+def harita_ciz(goruntu_bgr: np.ndarray, harita: np.ndarray) -> np.ndarray:
+    """Yoğunluk haritasını fotoğrafın üstüne renkli olarak bindirir (sıcak renk: ağ orada ekmek görüyor)."""
+    if goruntu_bgr.shape[0] > goruntu_bgr.shape[1]:
+        harita = cv2.rotate(harita, cv2.ROTATE_90_COUNTERCLOCKWISE)   # girdi_hazirla dikey fotoğrafı döndürmüştü
+    h, w = goruntu_bgr.shape[:2]
+    # tek ekmeğin tepesi yaklaşık 1 / (2 pi sigma^2) yüksekliğindedir; renk ölçeği hep aynı kalsın diye ona bölünür
+    tepe = 1.0 / (2 * np.pi * GAUSS_SIGMA ** 2)
+    m = np.clip(cv2.resize(harita, (w, h), interpolation=cv2.INTER_LINEAR) / tepe, 0, 1)
+    renk = cv2.applyColorMap((m * 255).astype(np.uint8), cv2.COLORMAP_JET)
+    agirlik = (0.6 * m)[..., None]                 # ekmek görülmeyen yerde fotoğraf olduğu gibi kalır
+    return (goruntu_bgr * (1 - agirlik) + renk * agirlik).astype(np.uint8)
 
 
 def _ana() -> None:

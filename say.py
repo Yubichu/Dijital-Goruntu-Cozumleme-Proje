@@ -6,7 +6,7 @@ Eğitilmiş model (YOLO) ile:
 Klasik yöntemle ve kendi yoğunluk ağımızla da (aynı kameradan çekilmiş boş tepsi fotoğrafı gerekir):
     python say.py veri/ornek/ekmekli.jpg --bos veri/ornek/bos.jpg
 
-Çizilmiş sonuçlar ciktilar/ klasörüne "_yolo.jpg" ve "_klasik.jpg" ekiyle yazılır.
+Çizilmiş sonuçlar ciktilar/ klasörüne "_yolo.jpg", "_klasik.jpg" ve "_ag.jpg" ekiyle yazılır.
 """
 
 import argparse
@@ -68,6 +68,9 @@ if __name__ == "__main__":
             print("Uyarı: çizim kaydedilemedi:", ad + "_klasik.jpg")
         print("Klasik:", sayi, "ekmek  ->", ad + "_klasik.jpg")
 
-        from ag.cikarim import ekmek_say_ag      # kendi yoğunluk ağımız (ag/), torch gerekir
+        from ag.cikarim import ekmek_say_ag, harita_ciz      # kendi yoğunluk ağımız (ag/), torch gerekir
         from ag.model import model_yukle
-        print("Yoğunluk ağı:", ekmek_say_ag(goruntu, bos, model_yukle()), "ekmek")
+        sayi, ham, harita = ekmek_say_ag(goruntu, bos, model_yukle(), ayrinti=True)
+        if not klasik_sayim.goruntu_yaz(ad + "_ag.jpg", harita_ciz(goruntu, harita)):
+            print("Uyarı: çizim kaydedilemedi:", ad + "_ag.jpg")
+        print("Yoğunluk ağı:", sayi, "ekmek (harita toplamı " + format(ham, ".2f") + ")  ->", ad + "_ag.jpg")

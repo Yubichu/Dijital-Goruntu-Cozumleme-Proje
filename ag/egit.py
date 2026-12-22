@@ -6,7 +6,7 @@ import time
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader
+from torch.utils.data import ConcatDataset, DataLoader
 
 from ag import (
     VARSAYILAN_GELISTIRME_KLASORU,
@@ -20,8 +20,8 @@ from ag import (
     VARSAYILAN_MODEL_YOLU,
     VARSAYILAN_VERI_KLASORU,
 )
-from ag.model import YogunlukAgi, kayip_hesapla
-from ag.veri import EgitimVeriSeti, hazir_set_yukle
+from ag.model import YogunlukAgi, kayip_hesapla, model_yukle
+from ag.veri import EgitimVeriSeti, hazir_set_yukle, npy_set_yukle
 
 
 def egit(
@@ -33,8 +33,13 @@ def egit(
     ogrenme_orani: float = 1e-3,
     sabir: int = 12,
     tohum: int = 42,
+    ek_veri: str | None = None,
+    ek_gelistirme: str | None = None,
+    baslangic_modeli: str | None = None,
 ) -> dict:
-    """Modeli eğitir, geliştirme setinde seçer ve en iyi ağırlıkları kaydeder."""
+    """Modeli eğitir, geliştirme setinde seçer ve en iyi ağırlıkları kaydeder.
+    ek_veri / ek_gelistirme : telefon görünümlü sahneler (ag.veri --telefon); ötekilere eklenir.
+    baslangic_modeli        : verilirse eğitim rastgele değil bu ağırlıklardan başlar."""
     # erken durdurma test setinde yapılırsa test sonucu anlamını yitirir
     if os.path.abspath(gelistirme_klasoru) == os.path.abspath(VARSAYILAN_TEST_KLASORU):
         raise ValueError("Geliştirme seti olarak test seti verilemez: " + gelistirme_klasoru)
@@ -43,10 +48,14 @@ def egit(
     cihaz = "cuda" if torch.cuda.is_available() else "cpu"
 
     veri_seti = EgitimVeriSeti(veri_klasoru, artirma=True)
+    if ek_veri:
+        veri_seti = ConcatDataset([veri_seti, EgitimVeriSeti(ek_veri, artirma=True)])
     yukleyici = DataLoader(veri_seti, batch_size=yigin, shuffle=True, num_workers=0)
     gelistirme = hazir_set_yukle(gelistirme_klasoru)
+    if ek_gelistirme:
+        gelistirme += npy_set_yukle(ek_gelistirme)
 
-    model = YogunlukAgi().to(cihaz)
+    model = (model_yukle(baslangic_modeli) if baslangic_modeli else YogunlukAgi()).to(cihaz)
     opt = torch.optim.AdamW(model.parameters(), lr=ogrenme_orani, weight_decay=1e-4)
     zamanlayici = torch.optim.lr_scheduler.CosineAnnealingLR(
         opt, T_max=tur, eta_min=1e-5
@@ -138,7 +147,8 @@ def egit(
         print(
             f"Tur {t:02d}/{tur:02d} | egitim={ort_kayip:.4f} | "
             f"gel_somh={surekli_omh:.3f} | gel_omh={omh:.2f} | "
-            f"tam={tam_dogru}/{len(gelistirme)} | lr={mevcut_lr:.5f}{isaret}"
+            f"tam={tam_dogru}/{len(gelistirme)} | lr={mevcut_lr:.5f}{isaret}",
+            flush=True,
         )
 
         if sabir_sayac >= sabir:
@@ -168,6 +178,9 @@ def _argumanlari_coz() -> argparse.Namespace:
     cozucu.add_argument("--lr", type=float, default=1e-3)
     cozucu.add_argument("--sabir", type=int, default=12)
     cozucu.add_argument("--tohum", type=int, default=42)
+    cozucu.add_argument("--ek-veri", help="telefon görünümlü eğitim seti (ag.veri --telefon)")
+    cozucu.add_argument("--ek-gelistirme", help="telefon görünümlü geliştirme seti")
+    cozucu.add_argument("--baslangic", help="eğitime bu modelin ağırlıklarından başla")
     return cozucu.parse_args()
 
 
@@ -182,4 +195,7 @@ if __name__ == "__main__":
         ogrenme_orani=arg.lr,
         sabir=arg.sabir,
         tohum=arg.tohum,
+        ek_veri=arg.ek_veri,
+        ek_gelistirme=arg.ek_gelistirme,
+        baslangic_modeli=arg.baslangic,
     )

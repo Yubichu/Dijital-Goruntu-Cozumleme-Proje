@@ -8,12 +8,22 @@ Dijital Görüntü Çözümleme dersi projesi. Fırının rafına / tepsisine ba
 
 Proje üç yöntemle ekmek sayıyor:
 
-1. **Klasik görüntü işleme** (ana yöntem, 01-06 ve 08): eğitim yok; her adım görülebilir.
-2. **Eğitilmiş model, YOLO** (07): hazır bir nesne algılama modeli (Ultralytics YOLO11n, COCO veri setinde
+1. **Kendi sinir ağımız** (**ana model**, 09): yoğunluk haritasıyla sayan küçük bir U-Net; kendimiz kurup sıfırdan eğittik.
+2. **Klasik görüntü işleme** (01-06 ve 08): eğitim yok; her adım görülebilir. Alma sayacı ve gün boyu takip bunu kullanır.
+3. **Hazır model, YOLO** (07, karşılaştırma için): hazır bir nesne algılama modeli (Ultralytics YOLO11n, COCO veri setinde
    önceden eğitilmiş); kendi hazırladığımız ekmek verisiyle ince ayar (transfer öğrenme) yaptık.
-3. **Kendi sinir ağımız** (09): yoğunluk haritasıyla sayan küçük bir U-Net; kendimiz kurup sıfırdan eğittik.
 
-## 1. Klasik yöntem
+## 1. Kendi sinir ağımız (ana model, yoğunluk haritası)
+
+| Notebook | Konu |
+|---|---|
+| `09_yogunluk_agi.ipynb` | Kendi tasarladığımız küçük U-Net (`ag/`, ~454 bin parametre). Kutu çizmek yerine her ekmeğin yerine toplamı 1 olan bir tepe koyan harita üretir; haritanın toplamı ekmek sayısıdır. Girdi: fotoğraf + boş tepsi |
+
+Yalnız yapay sahnelerle, iki aşamada eğitildi. İlk ağ yapay testte iyi, gerçek fotoğrafta kötüydü. İkinci aşamada
+eğitim sahneleri telefon çekimine benzetildi (`ag/telefon_sahne.py`: zemin, yandan bakış, lamba yansıması, kaymış
+boş tepsi, kırıntı) ve eğitime ilk ağın ağırlıklarından devam edildi; ağın yapısı değişmedi.
+
+## 2. Klasik yöntem
 
 | Notebook | Konu |
 |---|---|
@@ -30,7 +40,7 @@ Proje üç yöntemle ekmek sayıyor:
 görüntülerdir; eski yöntemin eşikleri de bu fotoğraflara bakılarak ayarlandı. 1-5. aşamalar beyaz somun için parlaklığa dayanıyor. 6. ve 8. aşamalar her türde çalışıyor; bunun için
 kurulumda **boş tepsinin** bir fotoğrafı çekilir.
 
-## 2. Eğitilmiş model (YOLO)
+## 3. Hazır model (YOLO)
 
 | Notebook | Konu |
 |---|---|
@@ -38,12 +48,6 @@ kurulumda **boş tepsinin** bir fotoğrafı çekilir.
 
 Model boş tepsi fotoğrafına ve sabit kameraya ihtiyaç duymuyor; karışık türlerde ve yığınlarda klasik
 yöntemden iyi. Bedeli eğitim verisi ve süresi; nasıl karar verdiği de görülemiyor.
-
-## 3. Kendi sinir ağımız (yoğunluk haritası)
-
-| Notebook | Konu |
-|---|---|
-| `09_yogunluk_agi.ipynb` | Kendi tasarladığımız küçük U-Net (`ag/`, ~454 bin parametre). Kutu çizmek yerine her ekmeğin yerine toplamı 1 olan bir tepe koyan harita üretir; haritanın toplamı ekmek sayısıdır. Girdi: fotoğraf + boş tepsi. Yapay sahnelerle sıfırdan eğitildi |
 
 ## 4. Gün boyu takip ve günlük rapor
 
@@ -102,12 +106,12 @@ veri gerektirdiği için depoda yok; o hücreler "klasör yok, atlandı" yazar. 
 ### Kendi fotoğrafınızla deneme
 
 ```
-python say.py veri/raf_10.jpg                                       # eğitilmiş model (YOLO)
-python say.py veri/ornek/ekmekli.jpg --bos veri/ornek/bos.jpg       # + klasik yöntem ve yoğunluk ağı
+python say.py veri/raf_10.jpg                                       # yalnız hazır model (YOLO)
+python say.py veri/ornek/ekmekli.jpg --bos veri/ornek/bos.jpg       # + kendi ağımız ve klasik yöntem
 ```
 
-Sayı ekrana yazılır; ekmekleri işaretlenmiş görüntü `ciktilar/` klasörüne `_yolo.jpg` / `_klasik.jpg` ekiyle
-kaydedilir. Klasik yöntem ve yoğunluk ağı için aynı kameradan, aynı yerden çekilmiş **boş tepsi** fotoğrafı gerekir
+Sayı ekrana yazılır; ekmekleri işaretlenmiş görüntü `ciktilar/` klasörüne `_ag.jpg` / `_klasik.jpg` / `_yolo.jpg` ekiyle
+kaydedilir (`_ag.jpg`: ağın haritası fotoğrafın üstünde, sıcak renk = ağ orada ekmek görüyor). Klasik yöntem ve yoğunluk ağı için aynı kameradan, aynı yerden çekilmiş **boş tepsi** fotoğrafı gerekir
 (`veri/ornek/` içinde iki örnek çift var; bunlar da projenin yapay sahne üreticisiyle (`araclar/sentetik_veri.py`)
 üretilmiş görüntülerdir: `ekmekli.jpg`/`bos.jpg` koyu tahta üstünde 7 tam buğday ekmeği,
 `yapisik.jpg`/`yapisik_bos.jpg` siyah tepside birbirine değen 3 ekmek).
@@ -131,16 +135,17 @@ python kamera.py              # bilgisayarın kamerası
 python kamera.py --kaynak 1   # ikinci (USB) kamera; video dosyası da verilebilir
 ```
 
-Açılan pencerede ekmek sayısı canlı yazılır, YOLO'nun bulduğu ekmekler kutuyla işaretlenir.
-Tuşlar: `m` YOLO / klasik, `a` klasik / yoğunluk ağı, `b` şu anki kareyi boş tepsi olarak kaydet,
+Açılan pencerede ekmek sayısı canlı yazılır. Boş tepsi kaydedilene kadar YOLO sayar ve bulduklarını kutuyla işaretler;
+`b` ile boş tepsi kaydedilince kendi ağımız saymaya başlar ve haritasını görüntünün üstüne çizer.
+Tuşlar: `b` şu anki kareyi boş tepsi olarak kaydet, `a` kendi ağımız / klasik, `m` YOLO / klasik,
 `r` tepsi sınırını fareyle seç, `k` bir ekmeğin boyunu ölç, `s` ekran görüntüsü kaydet, `q` çık.
 
-Klasik yöntemde ve ağda kamera sabit durmalı:
+Kendi ağımızda ve klasik yöntemde kamera sabit durmalı:
 1. Tepsi boşken `b`'ye basılır.
 2. `r` ile tepsinin dikdörtgeni seçilir: sayım yalnız bu dikdörtgenin içinde yapılır, el, kol ve arkadaki
    insanlar sayılmaz. Dikdörtgen tepsinin **kenarını (çerçevesini) de içine alacak** biçimde biraz geniş
    seçilmeli: klasik yöntem görüntünün kenar şeridini "boş" kabul edip eşiği oradan öğrenir.
-3. İsteğe bağlı: birbirine değmeyen birkaç ekmek koyup `k`'ya basılır (bir ekmeğin alanı ölçülür; yapışık ve
+3. İsteğe bağlı, yalnız klasik yöntem için: birbirine değmeyen birkaç ekmek koyup `k`'ya basılır (bir ekmeğin alanı ölçülür; yapışık ve
    üst üste ekmekler daha iyi sayılır).
 4. Ekmekler konur. **Hareketsizlik kilidi:** görüntüde hareket varken sayı yenilenmez ("hareket var,
    bekleniyor"); görüntü yarım saniye kadar sakin kalınca yeniden sayılır.
@@ -150,11 +155,12 @@ Hazır boş tepsi fotoğrafı ve tepsi sınırı komut satırından da verilebil
 
 ## Sonuçlar (özet)
 
-| Test | Eski yöntem (01-05) | Klasik (06) | YOLO (07) | Yoğunluk ağı (09) |
+| Test | Eski yöntem (01-05) | Klasik (06) | Hazır model, YOLO (07) | **Kendi ağımız (09)** |
 |---|---|---|---|---|
-| Projenin 25 fotoğrafı (beyaz somun, yapay zekâyla üretilmiş) | 25/25 ¹ | 4/25, kalibreli 9/25 ² | 24/25 ³ | 6/25 ² |
-| 210 yapay tepsi sahnesi, 15 ekmek türü | 7/210 | 128/210, kalibreli 150/210 | 203/210 ⁴ | 203/210 |
-| 281 gerçek fotoğraf (LVIS doğrulama bölümü) | | uygulanamaz ⁵ | 83/281 tam doğru, ort. hata 2.1 ⁶ | uygulanamaz ⁵ |
+| Projenin 25 fotoğrafı (beyaz somun, yapay zekâyla üretilmiş) | 25/25 ¹ | 4/25, kalibreli 9/25 ² | 24/25 ³ | 25/25 ³ (ilk ağ 6/25) |
+| 210 yapay tepsi sahnesi, 15 ekmek türü | 7/210 | 128/210, kalibreli 150/210 | 203/210 ⁴ | 205/210 (ilk ağ 203/210) |
+| 281 gerçek fotoğraf (LVIS doğrulama bölümü) | | uygulanamaz ⁵ | 83/281 tam doğru, ort. hata 2.1 ⁶ | ölçülmedi ⁵ |
+| Evde çekilen video, 66 kare (46 boş, 20 tek ekmekli) ⁷ | | 11/66, kalibreli 55/66 | 66/66 | 64/66 (ilk ağ 18/66) |
 
 **Bu sayılar nasıl okunmalı:**
 
@@ -166,22 +172,26 @@ Hazır boş tepsi fotoğrafı ve tepsi sınırı komut satırından da verilebil
 - ¹ Eski yöntemin eşikleri bu 25 fotoğrafa bakılarak ayarlandı.
 - ² Bu fotoğrafların aynı kameradan çekilmiş gerçek boş tepsi hali yok (her biri ayrı üretilmiş; tepsinin
   yeri ve ışığı birebir tutmuyor). Boş tepsi yerine ekmekleri silinmiş bir görüntü (`veri/sentetik/bos_tepsi.jpg`)
-  verildi; iki yöntem de boş tepsiyle birebir hizalı sabit kamera varsayar, bu yüzden sonuç zayıf.
-- ³ Yapay eğitim sahnelerindeki somun kesitleri ve tepsi bu 25 fotoğraftan kesildi; yani YOLO bu ekmekleri
-  eğitimde başka arka planlarda gördü. 24/25 bağımsız bir gerçek fotoğraf testi sayılmamalı.
+  verildi; klasik yöntem boş tepsiyle birebir hizalı sabit kamera varsayar, bu yüzden sonuç zayıf.
+- ³ Yapay eğitim sahnelerindeki somun kesitleri ve tepsi bu 25 fotoğraftan kesildi; yani YOLO da
+  kendi ağımız da bu ekmekleri eğitimde başka arka planlarda gördü. 24/25 ve 25/25 bağımsız bir gerçek fotoğraf testi sayılmamalı.
 - ⁴ YOLO'nun güven eşiği (0.4) bu test setinde seçildi (0.2-0.6 arası 200-203/210 veriyor).
-- ⁵ Klasik yöntem ve yoğunluk ağı boş tepsi fotoğrafı ister; internetteki fotoğrafların boş hali yok.
+- ⁵ Klasik yöntem ve ağımız boş tepsi fotoğrafı ister; internetteki fotoğrafların boş hali yok.
 - ⁶ YOLO'nun eğitimde kullanılmayan gerçek fotoğraflardaki sonucu. Tam bağımsız bir test değil: bu fotoğraflar
   ara modeller arasında seçim yaparken de kullanıldı; bazıları YOLO'nun COCO ön-eğitimindeki fotoğraflarla ortak
   olabilir (COCO'da ekmek sınıfı yok).
+- ⁷ Telefon elde çekildi, tek tepsi ve tek ekmek. Kareler birbirine çok benzer, 66 bağımsız deneme değildir. Boş tepsi her
+  karede görüntüye oturtuldu. Ölçüm: `python -m araclar.video_olc video.mp4` (video depoda değil). Video ve
+  evdeki fotoğraflar eğitimde ve tur seçiminde kullanılmadı; ama ağın 2. aşamasında eklenen farklar (yansıma, zemin,
+  yandan bakış) bu çekimlere bakılarak belirlendi, yani tam bağımsız bir test değil.
 
 **Gerçek fotoğraf denemesi** (`veri/gercek/`, evde telefonla çekildi, telefon elde; boş tepsi ve ekmekli tepsi
 ayrı ayrı çekildiği için tepsi iki fotoğrafta birkaç santim kayık):
 
-| Fotoğraf | Gerçek | YOLO | Klasik (boş tepsi oturtularak) | Klasik (oturtmadan) | Yoğunluk ağı |
+| Fotoğraf | Gerçek | YOLO | Klasik (boş tepsi oturtularak) | Klasik (oturtmadan) | Kendi ağımız (ilk ağ) |
 |---|---|---|---|---|---|
-| `ust_ekmek.jpg` (tepeden) | 1 | 1 | 1 | 0 | 4 |
-| `yan_ekmek.jpg` (yandan) | 1 | 1 | 1 | 21 | 2 |
+| `ust_ekmek.jpg` (tepeden) | 1 | 1 | 1 | 0 | 1 (4) |
+| `yan_ekmek.jpg` (yandan) | 1 | 1 | 1 | 21 | 2 (2) |
 | `ust_bos.jpg`, `yan_bos.jpg` (boş) | 0 | 0 | | | |
 
 ```
@@ -191,8 +201,8 @@ python say.py veri/gercek/ust_ekmek.jpg --bos veri/gercek/ust_bos.jpg
 `say.py`, boş tepsi fotoğrafını ekmekli fotoğrafın üstüne oturtur (`klasik_sayim.bos_hizala`: iki fotoğrafta
 ORB ile ortak noktalar bulunur, RANSAC ile perspektif dönüşümü hesaplanır). Sabit kamerada buna gerek yoktur
 (tepsi 8 pikselden az kaymışsa dokunulmaz; 210 yapay sahnede 128 yerine 127). Aynı denemenin elde çekilmiş
-videosunda YOLO her karede doğru saydı (boşken 0, ekmek varken 1); alma sayacı ve klasik yöntem görüntü sürekli
-oynadığı için bu videoda kullanılamadı, onlar için kamera sabitlenmelidir. Yoğunluk ağı gerçek fotoğrafta yanılıyor.
+videosunun sonuçları yukarıdaki tabloda (⁷). Alma sayacı görüntü sürekli oynadığı için bu videoda kullanılamadı;
+onun için kamera sabitlenmelidir. Yandan çekilen fotoğrafta ağımız tek ekmeği ikiye bölüyor.
 
 Alma sayacı (08), yapay videolarda: tepside fırıncının tarafı biliniyorsa 12 videonun 11'inde,
 çok sıralı rafta 8 videonun 8'inde "net alınan ekmek" (alınan − bırakılan) tam doğru. Gün boyu takip, yan
@@ -211,7 +221,7 @@ Ayrıntılar ve zayıf yanlar her notebook'un sonundaki "Özet" bölümünde.
   gibi bir cisim girerse (`temiz_maske`) cisim ekmek sayılmaz ve eşik bozulmaz. Cisim bir ekmeğe değiyorsa
   birlikte boğumlarından bölünür ve yalnız cismin parçası atılır; cisim ekmeklerin üstünü örterse sayı yanılabilir.
 - `hareket.py`: hareketsizlik kilidi (kamera).
-- `ag/`: kendi yoğunluk ağımız (09).
+- `ag/`: kendi yoğunluk ağımız, ana model (09).
 - `bolgeler.py`, `gun_takip.py`, `olay_defteri.py`, `gunluk_rapor.py`: gün boyu takip ve rapor (yukarıda).
 - `alma_sayaci.py`: 8. aşamanın sayacı (`AlmaSayaci`, `SeritSayaci`). Komut satırından şöyle çalışır:
   ```
@@ -219,21 +229,23 @@ Ayrıntılar ve zayıf yanlar her notebook'un sonundaki "Özet" bölümünde.
   ```
 - `araclar/`: test için yapay sahne, video ve raf üreticileri, değerlendirme yardımcıları, YOLO veri hazırlığı
   (`kesit_cikar.py`: gerçek fotoğraflardan GrabCut ile ekmek kesme, `yigin_uret.py`: kalabalık yığın ve raf sahneleri,
-  cam yansıması, `lvis_ekmek.py`: LVIS'ten eksiksiz etiketli gerçek ekmek fotoğrafları).
+  cam yansıması, `video_olc.py`: etiketli videoda yöntemleri ölçme, `lvis_ekmek.py`: LVIS'ten eksiksiz etiketli gerçek ekmek fotoğrafları).
 - `modeller/`: eğitilmiş YOLO modeli (`ekmek_yolo11n.pt`), karşılaştırma için ilk model (`ekmek_yolo11n_v1.pt`),
-  eğitim kayıtları ve yoğunluk ağı (`yogunluk_agi.pt`).
+  eğitim kayıtları, kendi ağımız (`yogunluk_agi.pt`) ve onun ilk hali (`yogunluk_agi_eski.pt`).
 
 ## Not
 
 Klasik yöntemin (06) ve alma sayacının (08) sonuçları **yapay** görüntü ve videolarda ölçüldü
 (`araclar/sentetik_veri.py`, `video_uret.py`, `raf_uret.py`); bunlar boş tepsi fotoğrafı istediği için
-internetteki fotoğraflarla test edilemedi; yoğunluk ağı (09) da yalnız yapay sahnelerle eğitilip ölçüldü.
+internetteki fotoğraflarla test edilemedi. Kendi ağımız (09) yalnız yapay sahnelerle eğitildi; gerçek görüntüde
+yalnız evdeki tek ekmekli çekimle denendi, birden çok gerçek ekmekle denenmedi.
 YOLO (07) ayrıca gerçek fotoğraflarda (Open Images, LVIS) ölçüldü.
 Hepsi fırının kendi kamerasıyla yeniden doğrulanmalı.
 
-Yoğunluk ağının bilinen sınırları: girdi 384×256'ya (3:2) getirilir; ağ tepeden, sabit yükseklikten çekilmiş
-yatay sahnelerle eğitildi. Dikey (90° dönük) görüntüde ya da ekmekler yarı boyda görününce doğruluğu belirgin
-düşer. Yapay sahnelerde boş tepsi girdisinden az yararlanıyor (tepsiler düz ve tek renk olduğu için).
+Ağımızın bilinen sınırları: tepsiyi boydan boya kaplayan tek ekmeği bazen ikiye bölüyor. Girdi 384×256'ya (3:2)
+getirilir (dikey fotoğraf önce döndürülür); ekmekler yarı boyda görününce doğruluk düşüyor (210 yapay sahnede 205 yerine 155).
+Boş tepsi girdisinden az yararlanıyor: yerine siyah görüntü verilince 210 sahnenin 199'u, videodaki 66 karenin
+66'sı yine doğru. Yani ekmeği asıl fotoğrafın kendisinden tanıyor.
 
 ## Kaynaklar
 

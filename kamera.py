@@ -3,21 +3,21 @@
     python kamera.py              # bilgisayarın kamerası (0 numaralı)
     python kamera.py --kaynak 1   # ikinci kamera (ör. USB kamera)
     python kamera.py --kaynak video.mp4
-    python kamera.py --bos bos.jpg            # hazır boş tepsi fotoğrafı, klasik kip
+    python kamera.py --bos bos.jpg            # hazır boş tepsi fotoğrafı: kendi ağımızla sayar
     python kamera.py --roi 100,80,500,350     # tepsi sınırı: x,y,w,h
 
 Pencerede tuşlar:
-    m : yöntem değiştir (YOLO <-> klasik)
-    a : klasik <-> yoğunluk ağı (kendi eğittiğimiz ağ; o da boş tepsi fotoğrafı ister)
-    b : şu anki kareyi "boş tepsi" olarak kaydet (klasik yöntem bunu ister)
+    b : şu anki kareyi "boş tepsi" olarak kaydet ve kendi yoğunluk ağımızla saymaya başla
+    a : kendi ağımız <-> klasik yöntem (ikisi de boş tepsi ister)
+    m : YOLO <-> klasik (YOLO boş tepsi istemez; program onunla açılır)
     k : bir ekmeğin boyunu ölç (klasik yöntem; isteğe bağlı ama yapışık ekmekleri daha iyi sayar)
     r : tepsi sınırını (ROI) seç; seçim boş bırakılırsa tüm kare sayılır
     s : ekrandaki görüntüyü dosyaya kaydet
     q : çık (Esc ya da pencerenin X düğmesi de olur)
 
-Klasik yöntem, boş tepsiyle karşılaştırarak saydığı için kamera
+Kendi ağımız (ana yöntem) ve klasik yöntem boş tepsiyle karşılaştırarak saydığı için kamera
 sabit durmalı: önce tepsi boşken "b"ye basın, sonra ekmekleri koyun.
-Daha iyi sayım için: "b"den sonra tepsiye birbirine DEĞMEYEN birkaç ekmek koyup "k"ya basın;
+Klasik yöntemde daha iyi sayım için: "b"den sonra tepsiye birbirine DEĞMEYEN birkaç ekmek koyup "k"ya basın;
 bir ekmeğin alanı ölçülür ve yapışık/üst üste ekmekler bu alana göre de sayılır.
 
 Tepsi sınırı: sayım yalnız seçilen dikdörtgenin içinde yapılır (el, kol ve müşteri
@@ -63,13 +63,27 @@ ag = None               # yoğunluk ağı ilk gerektiğinde yüklenir
 
 
 def ag_say(kare, bos):
-    """Kareyi kendi eğittiğimiz yoğunluk ağıyla sayar (ağ, görüntü + boş tepsi ister)."""
+    """Kareyi kendi eğittiğimiz yoğunluk ağıyla sayar (ağ, görüntü + boş tepsi ister).
+    Kamera biraz oynadıysa boş tepsi kareye oturtulur. Döndürür: (sayı, haritalı çizim)."""
     global ag
-    from ag.cikarim import ekmek_say_ag
+    from ag.cikarim import ekmek_say_ag, harita_ciz
     from ag.model import model_yukle
     if ag is None:
         ag = model_yukle()               # modeller/yogunluk_agi.pt, işlemcide çalışır
-    return ekmek_say_ag(kare, bos, ag)
+    g = klasik_sayim.kucult(kare)
+    bos, _ = klasik_sayim.bos_hizala(g, klasik_sayim.bos_kucult(bos, g))
+    sayi, _, harita = ekmek_say_ag(g, bos, ag, ayrinti=True)
+    return sayi, harita_ciz(kare, harita)
+
+
+def bos_yontemi():
+    """Boş tepsi varken kullanılacak yöntem: kendi ağımız; torch kurulu değilse klasik."""
+    try:
+        import torch  # noqa: F401
+    except ImportError:
+        print("torch kurulu değil; klasik yöntem kullanılacak.")
+        return "Klasik"
+    return "Ag"
 
 
 def yolo_ciz(model, kare, esik):
@@ -104,7 +118,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Kameradan canlı ekmek sayımı.")
     ap.add_argument("--kaynak", default="0", help="kamera numarası ya da video dosyası (varsayılan 0)")
     ap.add_argument("--esik", type=float, default=0.4, help="YOLO güven eşiği (varsayılan 0.4)")
-    ap.add_argument("--bos", help="boş tepsi fotoğrafı (dosyadan yüklenir, klasik yönteme geçilir)")
+    ap.add_argument("--bos", help="boş tepsi fotoğrafı (dosyadan yüklenir, kendi ağımızla sayılır)")
     ap.add_argument("--roi", help="tepsi dikdörtgeni x,y,w,h (varsayılan tüm kare)")
     a = ap.parse_args()
 
@@ -120,12 +134,12 @@ if __name__ == "__main__":
     if not kamera.isOpened():
         raise SystemExit("Kamera/video açılamadı: " + str(a.kaynak))
 
-    yontem = "Klasik" if bos is not None else "YOLO"     # boş tepsi verildiyse klasik
+    yontem = bos_yontemi() if bos is not None else "YOLO"     # boş tepsi varsa kendi ağımız
     birim_alan = None               # bir ekmeğin alanı ("k" ile ölçülür)
     son_sayilar = deque(maxlen=5)   # YOLO her karede sayar: titremesin diye son 5 sayının ortancası
     kilit = hareket.HareketKilidi()
     onceki_sakin = False            # kilit her sakin karede True der; sayım yalnız ilk sakin karede
-    son_cizim = None                # klasik yöntemin son çizimi (görüntü sakin kaldıkça gösterilir)
+    son_cizim = None                # klasik yöntemin ya da ağın son çizimi (görüntü sakin kaldıkça gösterilir)
     kayit_no = 0
 
     while True:
@@ -158,11 +172,11 @@ if __name__ == "__main__":
                 bos_roi = roi_kirp(bos, roi)
                 sakin = kilit.guncelle(kare_roi)
                 hareket_var = not sakin
-                if not sakin or yontem != "Klasik":
+                if not sakin:
                     son_cizim = None
                 if sakin and not onceki_sakin:      # görüntü yeni sakinleşti: yeniden say
                     if yontem == "Ag":
-                        sayi = ag_say(kare_roi, bos_roi)
+                        sayi, son_cizim = ag_say(kare_roi, bos_roi)
                     else:
                         sayi, cizim_k = klasik_sayim.ekmek_say(kare_roi, bos_roi, birim_alan)
                         # klasik çizim 800 piksel genişlikte: kare boyuna geri getir
@@ -187,7 +201,7 @@ if __name__ == "__main__":
         if hareket_var:
             yaz(cizim, "hareket var, bekleniyor - son sayi: " + (str(goster) if goster is not None else "-"), 0)
         elif goster is None:
-            yaz(cizim, "Klasik: once tepsi bosken 'b'ye basin", 0)
+            yaz(cizim, yontem + ": once tepsi bosken 'b'ye basin", 0)
         else:
             yaz(cizim, yontem + " - ekmek sayisi: " + str(goster), 0)
         yaz(cizim, "m:yolo a:ag b:bos k:boy r:tepsi s:kaydet q:cik", 1)
@@ -206,18 +220,18 @@ if __name__ == "__main__":
             kilit.sifirla()
             onceki_sakin = False
         if tus == ord("a"):
-            yontem = "Klasik" if yontem == "Ag" else "Ag"
+            yontem = "Klasik" if yontem == "Ag" else bos_yontemi()
             son_sayilar.clear()
             kilit.sifirla()
             onceki_sakin = False
         if tus == ord("b"):
             bos = kare.copy()
             birim_alan = None
-            yontem = "Klasik"
+            yontem = bos_yontemi()
             son_sayilar.clear()
             kilit.sifirla()
             onceki_sakin = False
-            print("Bos tepsi kaydedildi, klasik yonteme gecildi.")
+            print("Bos tepsi kaydedildi, yontem:", yontem)
         if tus == ord("k") and bos is not None:
             # tepsideki ekmekler birbirine değmiyorsa her ayrı leke bir ekmektir. Alan, sayımın
             # kullandığı lekelerden ölçülür (küçük gürültü parçaları ikisinde de dışarıda kalır).

@@ -19,6 +19,7 @@ from ag import (
     VARSAYILAN_VERI_KLASORU,
     YASAKLI_TOHUMLAR,
 )
+from ag.telefon_sahne import CH, CW, telefon_sahnesi
 from araclar.sentetik_veri import GENISLIK, TURLER, YUKSEKLIK, jpeg, sahne_uret
 
 
@@ -37,6 +38,11 @@ def goruntu_oku_bgr(yol: str) -> np.ndarray:
 def girdi_hazirla(goruntu_bgr: np.ndarray, bos_bgr: np.ndarray) -> np.ndarray:
     """BGR sahne ve boş tepsiyi (6, 256, 384) float32 [0, 1] girdisine çevirir."""
     hedef_boyut = (GIRIS_GENISLIK, GIRIS_YUKSEKLIK)
+    if goruntu_bgr.shape[0] > goruntu_bgr.shape[1]:
+        # dikey fotoğraf: yatay girdiye sıkıştırılırsa ekmekler ezilir; döndürmek sayıyı değiştirmez
+        if bos_bgr.shape[0] > bos_bgr.shape[1]:
+            bos_bgr = cv2.rotate(bos_bgr, cv2.ROTATE_90_CLOCKWISE)
+        goruntu_bgr = cv2.rotate(goruntu_bgr, cv2.ROTATE_90_CLOCKWISE)
     if goruntu_bgr.shape[:2] != (GIRIS_YUKSEKLIK, GIRIS_GENISLIK):
         goruntu_bgr = cv2.resize(goruntu_bgr, hedef_boyut, interpolation=cv2.INTER_AREA)
     if bos_bgr.shape[:2] != (GIRIS_YUKSEKLIK, GIRIS_GENISLIK):
@@ -113,6 +119,37 @@ def _tek_egitim_sahnesi(gorev: tuple) -> tuple[np.ndarray, np.ndarray, np.ndarra
     merkezler = [m for maske in maskeler if (m := maske_merkezi(maske)) is not None]
     hedef = hedef_harita_uret(merkezler, GENISLIK, YUKSEKLIK)
     return g_kucuk, b_kucuk, hedef
+
+
+def _tek_telefon_sahnesi(gorev: tuple) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Telefonla çekilmiş gibi görünen tek sahne (ag/telefon_sahne.py)."""
+    cv2.setNumThreads(1)
+    i, tohum = gorev
+    rng = np.random.default_rng([tohum, i])
+    goruntu, bos, merkezler = telefon_sahnesi(rng)
+    boyut = (GIRIS_GENISLIK, GIRIS_YUKSEKLIK)
+    g = cv2.resize(jpeg(goruntu, int(rng.integers(60, 96))), boyut, interpolation=cv2.INTER_AREA)
+    b = cv2.resize(jpeg(bos, int(rng.integers(60, 96))), boyut, interpolation=cv2.INTER_AREA)
+    return g, b, hedef_harita_uret(merkezler, CW, CH)
+
+
+def telefon_seti_uret(hedef_klasor: str, adet: int, tohum: int, islemci: int = 4) -> None:
+    """Telefon görünümlü sahneleri egitim_seti_uret ile aynı .npy biçiminde kaydeder."""
+    with Pool(islemci) as havuz:
+        sonuclar = havuz.map(_tek_telefon_sahnesi, [(i, tohum) for i in range(adet)], chunksize=8)
+    klasor = Path(hedef_klasor)
+    klasor.mkdir(parents=True, exist_ok=True)
+    for ad, k in (("goruntuler", 0), ("boslar", 1), ("hedefler", 2)):
+        np.save(klasor / (ad + ".npy"), np.stack([s[k] for s in sonuclar]))
+    (klasor / "meta.json").write_text(
+        json.dumps({"adet": adet, "tohum": tohum, "tur": "telefon"}, indent=2), encoding="utf-8")
+
+
+def npy_set_yukle(klasor: str) -> list[dict]:
+    """telefon_seti_uret çıktısını değerlendirme biçiminde (girdi, sayi) yükler."""
+    yol = Path(klasor)
+    g, b, h = (np.load(yol / (ad + ".npy")) for ad in ("goruntuler", "boslar", "hedefler"))
+    return [{"girdi": girdi_hazirla(g[i], b[i]), "sayi": int(round(float(h[i].sum())))} for i in range(len(h))]
 
 
 def egitim_seti_uret(
@@ -238,8 +275,14 @@ if __name__ == "__main__":
     ayristirici.add_argument("--adet", type=int, default=2400)
     ayristirici.add_argument("--tohum", type=int, default=10001)
     ayristirici.add_argument("--islemci", type=int, default=4)
+    ayristirici.add_argument("--telefon", action="store_true",
+                             help="telefonla çekilmiş gibi sahneler üret (ag/telefon_sahne.py)")
     arg = ayristirici.parse_args()
 
+    if arg.telefon:
+        telefon_seti_uret(arg.hedef, arg.adet, arg.tohum, arg.islemci)
+        print(f"{arg.adet} telefon sahnesi -> {arg.hedef}")
+        raise SystemExit
     print(f"Eğitim seti üretiliyor: {arg.adet} sahne (tohum={arg.tohum}, işlemci={arg.islemci})...")
     meta = egitim_seti_uret(arg.hedef, arg.adet, arg.tohum, arg.islemci)
     d = meta["dagilim"]
