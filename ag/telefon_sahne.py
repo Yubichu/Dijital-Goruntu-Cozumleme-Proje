@@ -109,7 +109,7 @@ def _ekmekleri_koy(rng, tepsi):
             if deneme % 10 == 0:
                 parca = _kirp(*ekmek_uret(rng, t))
                 if parca is None:
-                    continue
+                    break
                 renk, alfa = parca
                 s = boy * rng.uniform(0.85, 1.12) / max(alfa.shape)
                 s = min(s, (TH - 30) / alfa.shape[0], (TW - 30) / alfa.shape[1])

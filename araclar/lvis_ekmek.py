@@ -3,6 +3,8 @@
 LVIS, COCO fotoğraflarını 1203 sınıfla yeniden etiketler. Open Images'tan farkı: bir fotoğrafta bir sınıf
 "eksiksiz" etiketlendiyse o sınıfın BÜTÜN nesneleri kutulanmıştır. Sayım için bu önemli: etiketi eksik
 fotoğraf modele "buradaki ekmek, ekmek değil" diye öğretir.
+Sınır: LVIS her fotoğrafta 1203 sınıfın hepsine bakmaz. Aşağıdaki süzgeç "eksik" işaretlileri atar; hiç
+bakılmamış bir ekmek sınıfı varsa (ör. "bread" etiketli, "bun" bakılmamış) o ekmek kutusuz kalmış olabilir.
 
 Alınanlar: ekmek, simit/bagel, baget, sandviç ekmeği (bun), mısır ekmeği, kruvasan, pide (pita), pretzel
 sınıflarından en az bir kutusu olan ve bu sınıflardan hiçbiri "eksik etiketli" işaretlenmemiş fotoğraflar

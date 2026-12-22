@@ -22,16 +22,17 @@ def _ayrac(baslik):
 def ekle(yol, satirlar):
     """Satırları (sözlük listesi) defterin sonuna yazar; dosya yoksa başlığıyla açar."""
     yeni = not os.path.exists(yol) or os.path.getsize(yol) == 0
-    ayrac = ","
+    ayrac, sutunlar = ",", SUTUNLAR
     if not yeni:            # Excel ';' ile kaydetmiş olabilir: aynı ayraçla devam edilir
         with open(yol, newline="", encoding="utf-8-sig") as f:
             ilk = f.readline()
         ayrac = _ayrac(ilk)
-        if set(SUTUNLAR) - set(ilk.strip().split(ayrac)):
+        sutunlar = next(csv.reader([ilk.strip()], delimiter=ayrac), [])   # Excel'de yer değiştirmiş olabilir
+        if set(SUTUNLAR) - set(sutunlar):
             raise ValueError(f"{yol}: defter sütunları {','.join(SUTUNLAR)} olmalı; dosyaya yazılmadı")
     # yeni dosya BOM'lu UTF-8 açılır: Excel Türkçe karakterleri doğru gösterir
     with open(yol, "a", newline="", encoding="utf-8-sig" if yeni else "utf-8") as f:
-        yaz = csv.DictWriter(f, SUTUNLAR, delimiter=ayrac)
+        yaz = csv.DictWriter(f, sutunlar, delimiter=ayrac)
         if yeni:
             yaz.writeheader()
         yaz.writerows(satirlar)
@@ -45,7 +46,15 @@ def oku(yol):
     okuyucu = csv.DictReader(metin.splitlines(), delimiter=ayrac)   # Excel ';' ile kaydetmiş olabilir
     if okuyucu.fieldnames is None or not set(SUTUNLAR) <= set(okuyucu.fieldnames):
         raise ValueError(f"{yol}: defter sütunları {','.join(SUTUNLAR)} olmalı")
-    satirlar = [dict(s, adet=int(float(s["adet"]))) for s in okuyucu]
+    satirlar = []
+    for s in okuyucu:
+        try:
+            adet = float(s["adet"])
+        except (TypeError, ValueError):
+            adet = -1
+        if adet < 0 or adet != int(adet):
+            raise ValueError(f"{yol}: adet sıfır ya da pozitif tamsayı olmalı: {s['adet']!r} ({s['zaman']})")
+        satirlar.append(dict(s, adet=int(adet)))
     return sorted(satirlar, key=lambda s: s["zaman"])
 
 

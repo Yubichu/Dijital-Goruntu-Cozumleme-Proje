@@ -35,6 +35,8 @@ def denetle(bolgeler, genislik=None, yukseklik=None):
         x, y, w, h = roi
         if w <= 0 or h <= 0:
             raise ValueError(f"bölge boyutu sıfır ya da eksi olamaz: {ad} ({w}x{h})")
+        if min(w, h) < 20 or max(w, h) > 20 * min(w, h):
+            raise ValueError(f"bölge çok küçük ya da çok ince, tepsi olamaz: {ad} ({w}x{h})")
         if "baslangic" not in b:
             raise ValueError(f"başlangıç adedi (baslangic) eksik: {ad}")
         bas = b["baslangic"]
@@ -49,6 +51,12 @@ def denetle(bolgeler, genislik=None, yukseklik=None):
         if genislik is not None and yukseklik is not None and (x + w > genislik or y + h > yukseklik):
             raise ValueError(f"bölge görüntüden taşıyor: {ad} roi={list(roi)} "
                              f"görüntü={genislik}x{yukseklik}")
+    for i, a in enumerate(bolgeler):               # aynı tepsi iki kez seçilirse her satış iki kez yazılır
+        for b in bolgeler[:i]:
+            (ax, ay, aw, ah), (bx, by, bw, bh) = a["roi"], b["roi"]
+            ortak = max(0, min(ax + aw, bx + bw) - max(ax, bx)) * max(0, min(ay + ah, by + bh) - max(ay, by))
+            if ortak > 0.5 * min(aw * ah, bw * bh):
+                raise ValueError(f"iki bölge aynı yeri gösteriyor: {b['ad']} ve {a['ad']}")
 
 
 def bolgeleri_oku(yol):

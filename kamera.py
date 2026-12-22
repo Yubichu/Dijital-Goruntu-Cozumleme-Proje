@@ -23,6 +23,7 @@ bir ekmeğin alanı ölçülür ve yapışık/üst üste ekmekler bu alana göre
 Tepsi sınırı: sayım yalnız seçilen dikdörtgenin içinde yapılır (el, kol ve müşteri
 dışarıda kalır). Hareketsizlik kilidi: sınırın içinde hareket varken sayı yenilenmez,
 ekranda son güvenilir sayı kalır; görüntü 15 kare sakin kalınca bir kez yeniden sayılır.
+(YOLO boş tepsi istemediği için kilidi kullanmaz; her karede sayar, son 5 sayının ortancası gösterilir.)
 """
 
 import argparse
@@ -111,6 +112,8 @@ def roi_coz(metin):
         x, y, w, h = [int(v) for v in metin.split(",")]
     except ValueError:
         raise SystemExit("--roi x,y,w,h biçiminde olmalı: " + metin)
+    if x < 0 or y < 0 or w <= 0 or h <= 0:
+        raise SystemExit("--roi: x ve y eksi, genişlik ve yükseklik sıfır olamaz: " + metin)
     return (x, y, w, h)
 
 
@@ -238,6 +241,7 @@ if __name__ == "__main__":
             adet, _, ayr = klasik_sayim.ekmek_say(kare_roi, roi_kirp(bos, roi), ayrinti=True)
             if adet > 0:
                 birim_alan = sum(bl["alan"] for bl in ayr["bloklar"]) / float(adet)
+                onceki_sakin = False        # yeni boyla hemen yeniden sayılsın
                 print("Bir ekmegin alani olculdu:", adet, "ekmekten", int(birim_alan), "piksel")
         if tus == ord("r"):
             # tepsi dikdörtgenini fareyle seç; boş bırakılırsa tüm kare sayılır
@@ -254,9 +258,12 @@ if __name__ == "__main__":
             onceki_sakin = False
             print("Tepsi siniri:", roi if roi is not None else "tum kare")
         if tus == ord("s"):
-            kayit_no += 1
             os.makedirs("ciktilar", exist_ok=True)
-            ad = os.path.join("ciktilar", "kamera_" + str(kayit_no) + ".jpg")
+            while True:                          # önceki çalıştırmanın kayıtlarının üstüne yazma
+                kayit_no += 1
+                ad = os.path.join("ciktilar", "kamera_" + str(kayit_no) + ".jpg")
+                if not os.path.exists(ad):
+                    break
             if not klasik_sayim.goruntu_yaz(ad, cizim):
                 print("Kaydedilemedi:", ad)
                 continue

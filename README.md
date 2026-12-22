@@ -17,7 +17,7 @@ Proje üç yöntemle ekmek sayıyor:
 
 | Notebook | Konu |
 |---|---|
-| `09_yogunluk_agi.ipynb` | Kendi tasarladığımız küçük U-Net (`ag/`, ~454 bin parametre). Kutu çizmek yerine her ekmeğin yerine toplamı 1 olan bir tepe koyan harita üretir; haritanın toplamı ekmek sayısıdır. Girdi: fotoğraf + boş tepsi |
+| `09_yogunluk_agi.ipynb` | Kendi tasarladığımız küçük U-Net (`ag/`, ~454 bin parametre). Kutu çizmek yerine her ekmeğin yerine toplamı yaklaşık 1 olan bir tepe koymayı öğrenir; haritanın toplamı ekmek sayısıdır. Girdi: fotoğraf + boş tepsi |
 
 Yalnız yapay sahnelerle, iki aşamada eğitildi. İlk ağ yapay testte iyi, gerçek fotoğrafta kötüydü. İkinci aşamada
 eğitim sahneleri telefon çekimine benzetildi (`ag/telefon_sahne.py`: zemin, yandan bakış, lamba yansıması, kaymış
@@ -55,7 +55,7 @@ Birden çok tepsiyi aynı kameradan gün boyu izler, her satışı saatiyle bir 
 göre günlük satış ve gelecek haftanın aynı günü için üretim önerisi verir (alma sayacı, 08, her tepsi için ayrı çalışır).
 Ekmeğin türü görüntüden tahmin edilmez; kurulumda her tepsiye tür adı verilir. Fırıncının ekmeği hangi
 kenardan koyduğu da yazılırsa (`firinci_tarafi`: ust/alt/sol/sag) o kenardan gelen ekleme satışın iadesi
-sayılmaz. Yazılmazsa yalnız "3 ve daha çok ekmek birden geldiyse fırıncı" kuralı kullanılır; fırıncının
+sayılmaz. Yazılmazsa yalnız "3 ve daha çok ekmek birden geldiyse (aynı anda ekmek de gitmediyse) fırıncı" kuralı kullanılır; fırıncının
 1-2 ekmek eklemesi o zaman müşteri iadesi sanılır (yapay videolardaki hatalı 2 tepsinin nedeni bu).
 
 ```
@@ -67,6 +67,7 @@ python gunluk_rapor.py olaylar.csv
 Program gün içinde kapatılıp aynı defterle yeniden açılabilir: yeni açılış yeni bir oturum başlatır
 (bolgeler.json'daki başlangıç adetleri o anki tepsiyi göstermeli). Kamera hiç görüntü vermezse kapanış
 sayımı yazılmaz. Kapanış saatinden sonra tepsiden alınan ekmek satış değil "toplanan" sayılır.
+Her gün ayrı hesaplanır: program gece yarısını geçecek biçimde açık bırakılmamalı, her sabah yeniden başlatılmalı.
 
 Kamera olmadan yapay bir videoyla denemek için:
 
@@ -76,6 +77,8 @@ python gun_takip.py --video deneme/video.mp4 --bos deneme/bos.png --bolgeler den
 python -m araclar.defter_karsilastir deneme/gercek.csv deneme/olaylar.csv
 python gunluk_rapor.py deneme/olaylar.csv
 ```
+
+Denemeyi tekrarlarken önce `deneme/olaylar.csv` silinmeli: `gun_takip.py` var olan defterin sonuna ekler.
 
 ## Nasıl çalıştırılır
 
@@ -96,7 +99,7 @@ kurulum için önce `pip install torch --index-url https://download.pytorch.org/
 
 Notebook'lar sırayla açılıp çalıştırılabilir (her birinde "Run All"). Hepsi depodaki dosyalarla çalışır.
 Süreler (dört çekirdekli bir bilgisayarda, yaklaşık): 01-05 birkaç saniye (04 bir dakika), 06 iki-altı dakika,
-07 bir dakika, 08 altı-yedi dakika, 09 bir dakika. 06 ve 09'dan hangisi önce çalışırsa yapay test sahnelerini
+07 bir dakika, 08 altı-yedi dakika, 09 bir dakika. 06, 07 ve 09'dan hangisi önce çalışırsa yapay test sahnelerini
 üretir (`veri/sentetik/test_seti/`, birkaç dakika). Windows'ta değerlendirme tek çekirdekte çalıştığı için 06 daha uzun sürer.
 
 07'nin bazı bölümleri (Open Images ve LVIS gerçek fotoğraf testleri, yapay yığın testleri) birkaç GB'lık
@@ -147,7 +150,7 @@ Kendi ağımızda ve klasik yöntemde kamera sabit durmalı:
    seçilmeli: klasik yöntem görüntünün kenar şeridini "boş" kabul edip eşiği oradan öğrenir.
 3. İsteğe bağlı, yalnız klasik yöntem için: birbirine değmeyen birkaç ekmek koyup `k`'ya basılır (bir ekmeğin alanı ölçülür; yapışık ve
    üst üste ekmekler daha iyi sayılır).
-4. Ekmekler konur. **Hareketsizlik kilidi:** görüntüde hareket varken sayı yenilenmez ("hareket var,
+4. Ekmekler konur. **Hareketsizlik kilidi** (YOLO'da yok, o her karede sayar): görüntüde hareket varken sayı yenilenmez ("hareket var,
    bekleniyor"); görüntü yarım saniye kadar sakin kalınca yeniden sayılır.
 
 Hazır boş tepsi fotoğrafı ve tepsi sınırı komut satırından da verilebilir:
@@ -168,8 +171,11 @@ Hazır boş tepsi fotoğrafı ve tepsi sınırı komut satırından da verilebil
   aynı ekmek kesitleri ve arka plan türleri). Bu yüzden buradaki sonuçlar gerçek fırın için **iyimserdir**;
   "ağ YOLO kadar doğru" yalnız bu yapay sahneler için söylenebilir.
 - "Kalibreli": kurulumda birbirine değmeyen birkaç ekmekten bir ekmeğin alanı ölçüldü (`birim_alan_olc`,
-  kamerada `k` tuşu); yapışık ekmekler alandan da sayılabilir.
-- ¹ Eski yöntemin eşikleri bu 25 fotoğrafa bakılarak ayarlandı.
+  kamerada `k` tuşu); yapışık ekmekler alandan da sayılabilir. `k` tuşu ekmek adedini kendi sayımından alır:
+  ekranda doğru sayı görünürken basılmalı.
+- 210 sahnenin hepsinde 1-12 ekmek var; boş tepsi yok. "Yığın" sahnelerinin 7'si, "değen" sahnelerinin 3'ü tek ekmekli.
+- ¹ Eski yöntemin eşikleri bu 25 fotoğrafa bakılarak ayarlandı. İki dosya aynı görüntüdür (`raf_10.jpg` ve
+  `zaman/saat_07_10.jpg`), yani 24 farklı fotoğraf var.
 - ² Bu fotoğrafların aynı kameradan çekilmiş gerçek boş tepsi hali yok (her biri ayrı üretilmiş; tepsinin
   yeri ve ışığı birebir tutmuyor). Boş tepsi yerine ekmekleri silinmiş bir görüntü (`veri/sentetik/bos_tepsi.jpg`)
   verildi; klasik yöntem boş tepsiyle birebir hizalı sabit kamera varsayar, bu yüzden sonuç zayıf.
@@ -180,7 +186,8 @@ Hazır boş tepsi fotoğrafı ve tepsi sınırı komut satırından da verilebil
 - ⁶ YOLO'nun eğitimde kullanılmayan gerçek fotoğraflardaki sonucu. Tam bağımsız bir test değil: bu fotoğraflar
   ara modeller arasında seçim yaparken de kullanıldı; bazıları YOLO'nun COCO ön-eğitimindeki fotoğraflarla ortak
   olabilir (COCO'da ekmek sınıfı yok).
-- ⁷ Telefon elde çekildi, tek tepsi ve tek ekmek. Kareler birbirine çok benzer, 66 bağımsız deneme değildir. Boş tepsi her
+- ⁷ Telefon elde çekildi, tek tepsi ve tek ekmek. Kareler birbirine çok benzer, 66 bağımsız deneme değildir;
+  klasik yöntemin kalibrasyonu da bu karelerden biriyle yapıldı, ilk kare de hem boş tepsi fotoğrafı hem test karesi. Boş tepsi her
   karede görüntüye oturtuldu. Ölçüm: `python -m araclar.video_olc video.mp4` (video depoda değil). Video ve
   evdeki fotoğraflar eğitimde ve tur seçiminde kullanılmadı; ama ağın 2. aşamasında eklenen farklar (yansıma, zemin,
   yandan bakış) bu çekimlere bakılarak belirlendi, yani tam bağımsız bir test değil.

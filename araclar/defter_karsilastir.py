@@ -8,7 +8,7 @@ from datetime import datetime
 
 import olay_defteri
 
-OLAYLAR = ("satis", "iade", "ekleme")
+OLAYLAR = ("satis", "iade", "ekleme", "fire")
 
 
 def _zaman(satir):

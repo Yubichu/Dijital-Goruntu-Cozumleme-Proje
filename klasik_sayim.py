@@ -108,10 +108,10 @@ def goruntu_oku(yol):
     return cv2.imdecode(veri, cv2.IMREAD_COLOR) if veri.size else None
 
 
-def goruntu_yaz(yol, goruntu):
+def goruntu_yaz(yol, goruntu, ayar=()):
     """Fotoğrafı yazar (Türkçe karakterli yollarda da). Başarılıysa True."""
     uzanti = os.path.splitext(yol)[1] or ".jpg"
-    tamam, veri = cv2.imencode(uzanti, goruntu)
+    tamam, veri = cv2.imencode(uzanti, goruntu, list(ayar))
     if not tamam:
         return False
     try:
@@ -126,9 +126,9 @@ def kenar_seridi(h, w):
     kx, ky = int(w * KENAR_PAYI), int(h * KENAR_PAYI)
     m = np.zeros((h, w), bool)
     m[:ky] = True
-    m[-ky:] = True
+    m[h - ky:] = True
     m[:, :kx] = True
-    m[:, -kx:] = True
+    m[:, w - kx:] = True
     return m
 
 
@@ -209,7 +209,7 @@ def isik_esle(goruntu, bos, adim=4, tur=4, kenar_bos=True, kirli=None):
     secili = kenar_seridi(h, w)[::adim, ::adim].ravel()
     if kirli is not None:
         temiz = ~kirli[::adim, ::adim].ravel()
-        if temiz.any():                      # bütün şerit kirlenmişse eski seçimde kal
+        if (secili & temiz).any():           # bütün şerit kirlenmişse eski seçimde kal
             secili &= temiz
     if not kenar_bos:
         secili = np.ones_like(secili)
@@ -231,9 +231,11 @@ def isik_esle(goruntu, bos, adim=4, tur=4, kenar_bos=True, kirli=None):
             katsayilar.append(k)
         sapma = np.abs(hata).max(axis=1)
         if kenar_bos or t == tur - 2:
-            secili = sapma < 0.10                    # modelle %10'dan az farklı: arka plan
+            yeni = sapma < 0.10                      # modelle %10'dan az farklı: arka plan
         else:
-            secili = sapma < np.percentile(sapma, 30)
+            yeni = sapma < np.percentile(sapma, 30)
+        if yeni.sum() >= 7:                          # 7 katsayı var; daha az pikselle model kurulamaz
+            secili = yeni
 
     tx = np.mgrid[0:h, 0:w][1] / w * 2 - 1
     ty = np.mgrid[0:h, 0:w][0] / h * 2 - 1
@@ -606,4 +608,6 @@ def birim_alan_olc(goruntu, bos, adet):
     maske = a["maske"].copy()
     maske[a["yabanci"]] = 0
     bloklar, _ = bloklari_bul(maske)
+    if not bloklar:
+        raise ValueError("fotoğrafta ekmek bulunamadı, birim alan ölçülemez")
     return float(sum(b["alan"] for b in bloklar)) / adet

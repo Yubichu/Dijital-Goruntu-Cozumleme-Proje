@@ -27,16 +27,16 @@ def _calistir(e):
     b = _oku(os.path.join(_klasor, e["bos"]))
     try:
         return int(_fn(g, b, e))
-    except Exception as hata:   # bir görüntüde hata olursa sayım 0 kabul edilir ve HATA yazılır
+    except Exception as hata:   # hata çıkan sahne -1 sayılır: boş tepside bile doğru sayılmaz
         print("HATA", e["dosya"], type(hata).__name__, hata, flush=True)
-        return 0
+        return -1
 
 
 def degerlendir(sayma_fn, klasor, islemci=4):
     """Her sahne için (etiket, bulunan) listesi döndürür.
     Linux'ta 'islemci' kadar paralel çalışır; Windows/macOS'ta sırayla çalışır (orada alt işlemler
     notebook'ta tanımlanmış fonksiyonları göremez). Bir sahnede hata çıkarsa ekrana "HATA" satırı
-    yazılır ve o sahne 0 sayılır (notebook çıktılarında HATA satırı yok)."""
+    yazılır ve o sahne yanlış sayılır (notebook çıktılarında HATA satırı yok)."""
     global _fn, _klasor
     _fn, _klasor = sayma_fn, klasor
     etiketler = json.load(open(os.path.join(klasor, "etiketler.json"), encoding="utf-8"))

@@ -43,6 +43,8 @@ def egit(
     # erken durdurma test setinde yapılırsa test sonucu anlamını yitirir
     if os.path.abspath(gelistirme_klasoru) == os.path.abspath(VARSAYILAN_TEST_KLASORU):
         raise ValueError("Geliştirme seti olarak test seti verilemez: " + gelistirme_klasoru)
+    if ek_veri and ek_gelistirme and os.path.abspath(ek_veri) == os.path.abspath(ek_gelistirme):
+        raise ValueError("Ek eğitim ve ek geliştirme seti aynı klasör olamaz: " + ek_veri)
     torch.manual_seed(tohum)
     np.random.seed(tohum)
     cihaz = "cuda" if torch.cuda.is_available() else "cpu"
@@ -54,6 +56,9 @@ def egit(
     gelistirme = hazir_set_yukle(gelistirme_klasoru)
     if ek_gelistirme:
         gelistirme += npy_set_yukle(ek_gelistirme)
+
+    if not gelistirme:
+        raise ValueError("Geliştirme seti boş: en iyi tur seçilemez")
 
     model = (model_yukle(baslangic_modeli) if baslangic_modeli else YogunlukAgi()).to(cihaz)
     opt = torch.optim.AdamW(model.parameters(), lr=ogrenme_orani, weight_decay=1e-4)

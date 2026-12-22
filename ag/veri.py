@@ -135,6 +135,8 @@ def _tek_telefon_sahnesi(gorev: tuple) -> tuple[np.ndarray, np.ndarray, np.ndarr
 
 def telefon_seti_uret(hedef_klasor: str, adet: int, tohum: int, islemci: int = 4) -> None:
     """Telefon görünümlü sahneleri egitim_seti_uret ile aynı .npy biçiminde kaydeder."""
+    if tohum in YASAKLI_TOHUMLAR:
+        raise ValueError(f"Yasaklı tohum kullanılamaz: {tohum}")
     with Pool(islemci) as havuz:
         sonuclar = havuz.map(_tek_telefon_sahnesi, [(i, tohum) for i in range(adet)], chunksize=8)
     klasor = Path(hedef_klasor)
@@ -254,7 +256,11 @@ def hazir_set_yukle(klasor: str) -> list[dict]:
         merkezler = [
             m for cokgen in kayit.get("cokgenler", []) if (m := cokgen_merkezi(cokgen)) is not None
         ]
-        hedef = hedef_harita_uret(merkezler, goruntu.shape[1], goruntu.shape[0])
+        h, w = goruntu.shape[:2]
+        if h > w:                      # girdi_hazirla dikey fotoğrafı saat yönünde döndürür: merkezler de döner
+            merkezler = [(h - 1 - cy, cx) for cx, cy in merkezler]
+            h, w = w, h
+        hedef = hedef_harita_uret(merkezler, w, h)
         sonuc.append(
             {
                 "girdi": girdi,

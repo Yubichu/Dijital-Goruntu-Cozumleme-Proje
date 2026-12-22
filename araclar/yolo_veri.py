@@ -4,8 +4,9 @@ Dört kaynak:
 1. Sentetik tepsi sahneleri (araclar/sentetik_veri.py), test setinden FARKLI tohumla.
 2. Sıkışık yığın sahneleri (araclar/yigin_uret.py): gerçek ekmek kesitleriyle 6-45 ekmeklik yığınlar.
 3. Open Images veri setindeki gerçek ekmek fotoğrafları (Bread, Baguette, Bagel, Croissant,
-   Pretzel etiketleri; 'grup' kutusu olan fotoğraflar atılır, çünkü orada ekmekler tek tek
-   işaretlenmemiştir).
+   Pretzel etiketleri). Klasör önceden hazırlanmış olmalı: img/*.jpg ve oi_ekmek.json
+   ({"train"|"val": {fotoğraf no: [kutular]}}). Bu dosya indirme yapmaz; 'grup' kutusu olan
+   fotoğraflar ve çizimler de oi_ekmek.json hazırlanırken atılmıştı (orada ekmekler tek tek işaretli değil).
 4. LVIS veri setindeki gerçek fotoğraflar (araclar/lvis_ekmek.py; ekmekler eksiksiz etiketli,
    yalnız train bölümü eğitime girer).
 
@@ -111,6 +112,12 @@ def _lvis(is_bilgisi):
 
 def hazirla(hedef, sentetik_egitim=1500, sentetik_dogrulama=150, oi_klasor=None, tohum=7, islemci=4,
             yigin=0, kesit_klasoru=None, lvis_klasor=None):
+    if yigin and not kesit_klasoru:
+        raise SystemExit("--yigin için --kesit-klasor gerekli (araclar/kesit_cikar.py ile üretilir)")
+    if os.path.isdir(os.path.join(hedef, "images")):
+        # eski dosyalar kalırsa bir sahne hem eğitimde hem doğrulamada bulunabilir
+        raise SystemExit("hedefte eski bir veri seti var, önce silin ya da başka klasör verin: " + hedef)
+    eksik = 0
     for b in ("train", "val"):
         os.makedirs(os.path.join(hedef, "images", b), exist_ok=True)
         os.makedirs(os.path.join(hedef, "labels", b), exist_ok=True)
@@ -126,10 +133,13 @@ def hazirla(hedef, sentetik_egitim=1500, sentetik_dogrulama=150, oi_klasor=None,
             d = json.load(open(os.path.join(oi_klasor, "oi_ekmek.json"), encoding="utf-8"))
             oi_isler = [(i, k, os.path.join(oi_klasor, "img"), hedef, "train") for i, k in d["train"].items()]
             oi_isler += [(i, k, os.path.join(oi_klasor, "img"), hedef, "val") for i, k in d["val"].items()]
-            havuz.map(_oi, oi_isler, chunksize=8)
+            eksik += havuz.map(_oi, oi_isler, chunksize=8).count(-1)
         if lvis_klasor:
             d = json.load(open(os.path.join(lvis_klasor, "lvis_ekmek.json"), encoding="utf-8"))["train"]
-            havuz.map(_lvis, [(v, os.path.join(lvis_klasor, "img"), hedef) for v in d.values()], chunksize=8)
+            eksik += havuz.map(_lvis, [(v, os.path.join(lvis_klasor, "img"), hedef) for v in d.values()],
+                               chunksize=8).count(-1)
+    if eksik:
+        print("UYARI:", eksik, "gerçek fotoğraf okunamadı, veri setine girmedi")
     with open(os.path.join(hedef, "veri.yaml"), "w", encoding="utf-8") as f:
         f.write(f"path: {os.path.abspath(hedef)}\ntrain: images/train\nval: images/val\nnames:\n  0: ekmek\n")
 

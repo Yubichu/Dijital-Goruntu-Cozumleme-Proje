@@ -19,6 +19,7 @@ import cv2
 import numpy as np
 
 from araclar.sentetik_veri import TURLER, sahne_uret, jpeg
+from klasik_sayim import goruntu_yaz          # Windows'ta Türkçe karakterli klasöre de yazar
 
 
 def _cokgenler(maskeler):
@@ -37,9 +38,9 @@ def _tek_sahne(is_bilgisi):
     goruntu, bos, maskeler, turler, bilgi = sahne_uret(rng, tur=tur, adet=adet, dizilim=dizilim,
                                                        karisik=karisik)
     kalite = int(rng.integers(75, 96))
-    cv2.imwrite(os.path.join(hedef, f"goruntu_{i:04d}.jpg"), jpeg(goruntu, kalite),
-                [cv2.IMWRITE_JPEG_QUALITY, 97])
-    cv2.imwrite(os.path.join(hedef, f"bos_{i:04d}.jpg"), bos, [cv2.IMWRITE_JPEG_QUALITY, 93])
+    for ad, resim, k in ((f"goruntu_{i:04d}.jpg", jpeg(goruntu, kalite), 97), (f"bos_{i:04d}.jpg", bos, 93)):
+        if not goruntu_yaz(os.path.join(hedef, ad), resim, [cv2.IMWRITE_JPEG_QUALITY, k]):
+            raise OSError("yazılamadı: " + os.path.join(hedef, ad))
     return {
         "dosya": f"goruntu_{i:04d}.jpg",
         "bos": f"bos_{i:04d}.jpg",

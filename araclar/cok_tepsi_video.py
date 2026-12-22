@@ -11,11 +11,11 @@ import json
 import os
 from datetime import datetime, timedelta
 
-import cv2
 import numpy as np
 
 import olay_defteri
 from araclar.video_uret import video_kaydet, video_uret
+from klasik_sayim import goruntu_yaz
 
 BASLANGIC = datetime(2026, 12, 20, 7, 0, 0)
 FPS = 5
@@ -67,7 +67,7 @@ def main():
     kareler, bos, bolgeler, gercek = cok_tepsi_uret(secenek.tohum, olay_sayisi=secenek.olay)
     os.makedirs(secenek.hedef, exist_ok=True)
     video_kaydet(kareler, os.path.join(secenek.hedef, "video.mp4"), fps=FPS)
-    cv2.imwrite(os.path.join(secenek.hedef, "bos.png"), bos)
+    goruntu_yaz(os.path.join(secenek.hedef, "bos.png"), bos)
     with open(os.path.join(secenek.hedef, "bolgeler.json"), "w", encoding="utf-8") as f:
         json.dump({"bolgeler": bolgeler}, f, ensure_ascii=False, indent=2)
     defter = os.path.join(secenek.hedef, "gercek.csv")

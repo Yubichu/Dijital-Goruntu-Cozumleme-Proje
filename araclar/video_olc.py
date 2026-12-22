@@ -51,7 +51,11 @@ if __name__ == "__main__":
 
     # bir ekmeğin alanı, tek ekmekli karelerin ortasındakinden ölçülür (kamera.py'deki "k" tuşu gibi)
     tekler = [c for c in ciftler if c[2] == 1]
-    birim = klasik_sayim.birim_alan_olc(tekler[len(tekler) // 2][0], tekler[len(tekler) // 2][1], 1)
+    try:
+        birim = klasik_sayim.birim_alan_olc(tekler[len(tekler) // 2][0], tekler[len(tekler) // 2][1], 1)
+    except ValueError:
+        print("Kalibrasyon karesinde ekmek bulunamadı; kalibreli ölçüm kalibresizle aynı olacak")
+        birim = None
 
     yontemler = {"Klasik": lambda g, b: klasik_sayim.ekmek_say(g, b)[0],
                  "Klasik, kalibreli": lambda g, b: klasik_sayim.ekmek_say(g, b, birim)[0]}

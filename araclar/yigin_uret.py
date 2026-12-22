@@ -5,7 +5,8 @@ rafta, sepette, tezgâhta 10-40 tane üst üste ve iç içe durur. Bu dosya böy
 
 - Ekmeklerin çoğu gerçek fotoğraflardan GrabCut ile kesilmiş ekmeklerdir (kesit_cikar.py; ekmek
   olmayanlar renklerinden ayıklanır), bir kısmı sentetik_veri.py'deki Türk ekmekleridir (simit, pide ...).
-- Ekmekler sırayla konur; sonra konan öncekinin üstüne biner. Her ekmeğin en az %30'u görünür.
+- Ekmekler sırayla konur; sonra konan öncekinin üstüne biner. Alttaki ekmeğin görünür kalan
+  en az payı: yığında %30, kalabalıkta %35, rafta %20.
 - Üç dizilim var: "yigin" (rastgele üst üste), "kalabalik" (bütün kareyi dolduran sık yığın) ve
   "raf" (raf katları; her katta önde ve arkada sıralar, arkadakiler öndekilerin arkasında kısmen
   gizli). Bazen cam yansıması eklenir (vitrin camının arkasından çekilmiş gibi).
@@ -21,7 +22,7 @@ import numpy as np
 from araclar.sentetik_veri import TURLER, arka_plan, ekmek_uret, isik_boz
 
 GEN, YUK = 960, 640
-_kesitler = None
+_kesitler = {}            # klasör -> kesit dosyaları
 
 
 def ekmek_rengi_mi(p):
@@ -34,11 +35,12 @@ def ekmek_rengi_mi(p):
 
 
 def _kesit_listesi(klasor):
-    global _kesitler
-    if _kesitler is None:
-        _kesitler = [f for f in sorted(glob.glob(os.path.join(klasor, "*.png")))
-                     if ekmek_rengi_mi(cv2.imread(f, cv2.IMREAD_UNCHANGED))]
-    return _kesitler
+    if klasor not in _kesitler:
+        _kesitler[klasor] = [f for f in sorted(glob.glob(os.path.join(klasor, "*.png")))
+                             if ekmek_rengi_mi(cv2.imread(f, cv2.IMREAD_UNCHANGED))]
+        if not _kesitler[klasor]:
+            raise ValueError("klasörde ekmek kesiti (.png) yok: " + klasor)
+    return _kesitler[klasor]
 
 
 def _ekmek(rng, kesit_klasoru, aci_siniri=180, secim=None):
@@ -138,7 +140,7 @@ def _yigin_diz(rng, kesit_klasoru, tuval, sahip, alanlar, adet):
 
 def _kalabalik_diz(rng, kesit_klasoru, tuval, sahip, alanlar):
     """Bütün kareyi dolduran sık yığın (sepet, tezgâh, vitrin yakın çekimi): zemin neredeyse hiç görünmez,
-    fotoğrafın kenarlarında yarım ekmekler olur. 20-70 ekmek."""
+    fotoğrafın kenarlarında yarım ekmekler olur. Yaklaşık 20-70 ekmek (ızgara yukarı yuvarlanır)."""
     adet = int(rng.integers(20, 71))
     boy = np.sqrt(GEN * YUK / (0.45 * adet))
     sut = int(np.ceil(np.sqrt(adet * GEN / YUK)))

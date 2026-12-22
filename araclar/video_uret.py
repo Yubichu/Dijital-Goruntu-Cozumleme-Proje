@@ -48,7 +48,7 @@ class Tepsi:
         kenar = 24
         dolu = self.doluluk(aralik)
         for _ in range(deneme):
-            if eh > self.h - 2 * kenar or ew > self.w - 2 * kenar:
+            if eh >= self.h - 2 * kenar or ew >= self.w - 2 * kenar:
                 return None
             y = int(self.rng.integers(kenar, self.h - kenar - eh))
             x = int(self.rng.integers(kenar, self.w - kenar - ew))
@@ -110,7 +110,8 @@ def _kol_ciz(rng, tuval, uc, ten, kalinlik, golge=True, ust=False):
                 cv2.LINE_AA)
     m = cv2.GaussianBlur(m, (0, 0), 1.2)
     if golge:
-        gm = cv2.GaussianBlur(np.roll(np.roll(m, 10, 0), 8, 1), (0, 0), 8)
+        # kaydırma warpAffine ile: np.roll alt kenardaki kolu karşı kenara sarar, orada sahte gölge olurdu
+        gm = cv2.GaussianBlur(cv2.warpAffine(m, np.float32([[1, 0, 8], [0, 1, 10]]), (w, h)), (0, 0), 8)
         tuval *= (1 - 0.35 * gm)[..., None]
     # kolun ortası daha açık (silindir gölgelemesi)
     sekil = cv2.GaussianBlur(m, (0, 0), kalinlik / 4)

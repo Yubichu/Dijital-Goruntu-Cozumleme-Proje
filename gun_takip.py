@@ -3,6 +3,7 @@
 import argparse
 import os
 import sys
+import time
 from datetime import datetime, timedelta
 
 import cv2
@@ -69,7 +70,8 @@ def isle(kareler, bos, bolgeler, baslangic_zamani, hiz, iade_suresi, defter, can
                                  f"{bos.shape[1]}x{bos.shape[0]}: boş tepsiyi aynı kameradan, aynı çözünürlükte çekin")
             for sayac, bolge in zip(sayaclar, bolgeler):
                 onceki_uyari = sayac.uyari
-                for kare_no, tip, adet in sayac.kare_isle(kirp(kare, bolge["roi"])):
+                for kare_no, tip, adet in sayac.kare_isle(kirp(kare, bolge["roi"]),
+                                                             saniye=time.monotonic() if canli else None):
                     olay = olay_defteri.SAYACTAN.get(tip)
                     if olay is None:              # defterde karşılığı olmayan sayaç olayı yazılmaz
                         continue
@@ -140,7 +142,10 @@ if __name__ == "__main__":
         raise SystemExit(str(e))
     baslangic = datetime.fromisoformat(a.zaman) if a.zaman else datetime.now()
     kaynak = int(a.video) if a.video.isdigit() else a.video
+    if a.zaman and isinstance(kaynak, int):
+        raise SystemExit("--zaman yalnız video dosyası içindir; canlı kamerada bilgisayarın saati kullanılır")
     gun = baslangic.strftime("%Y-%m-%d")
+    eski = []
     if os.path.exists(a.defter):
         try:
             eski = olay_defteri.oku(a.defter)
@@ -163,9 +168,11 @@ if __name__ == "__main__":
     farklar = olay_defteri.stok_denetle(satirlar)
     for sayac, bolge in zip(sayaclar, bolgeler):          # bölge başına özet ve stok denetimi
         o = sayac.ozet()
-        kapanislar = [s["adet"] for s in satirlar
-                      if s["bolge"] == bolge["ad"] and s["olay"] == "kapanis" and s["zaman"][:10] == gun]
-        kapanis = kapanislar[-1] if kapanislar else "-"
+        kapanislar, onceki = ([s["adet"] for s in liste if s["bolge"] == bolge["ad"]
+                               and s["olay"] == "kapanis" and s["zaman"][:10] == gun]
+                              for liste in (satirlar, eski))
+        yazildi = len(kapanislar) > len(onceki)          # bu oturumda kapanış sayımı yapılabildi mi
+        kapanis = kapanislar[-1] if yazildi else "-"
         print(f"{bolge['ad']}: alınan {o['alinan']} geri {o['geri_birakilan']} "
               f"eklenen {o['firinci_ekledi']} fire {o['firinci_aldi']} kapanış {kapanis} "
-              f"stok farkı {farklar.get((gun, bolge['ad']), 0)}")
+              f"stok farkı {farklar.get((gun, bolge['ad']), 0) if yazildi else '-'}")

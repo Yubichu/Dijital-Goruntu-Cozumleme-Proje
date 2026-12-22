@@ -22,20 +22,20 @@ def adimlari_ciz(goruntu, bos, cikti):
     g = ks.kucult(goruntu)
     b = ks.bos_kucult(bos, g)
 
-    b_eslenmis = ks.isik_esle(g, b)                    # 1. boş tepsiyi şimdiki ışığa benzet
+    # ara sonuçlar sayımın kendisinden alınır: resimler gerçekten sayılan adımları gösterir
+    sayi, sonuc, ayr = ks.ekmek_say(goruntu, bos, ayrinti=True)
+    b_eslenmis = ayr["bos_eslenmis"]                   # 1. boş tepsi, şimdiki ışığa benzetilmiş
     fark = ks.renk_farki(g, b_eslenmis)                # 2. her pikselde renk ne kadar değişmiş
-    maske, _ = ks.ekmek_maskesi(g, b_eslenmis)         # 3. değişen yerler: ekmek (beyaz)
-
-    bloklar, etiket = ks.bloklari_bul(maske)           # 4. maskedeki ayrı parçalar ve boğumdan bölme
+    _, etiket = ks.bloklari_bul(ayr["maske"])          # 3. değişen yerler: ekmek maskesindeki ayrı parçalar
     parcalar = np.zeros_like(g)
-    renkler = plt.cm.tab10(np.arange(10))[:, :3] * 255
+    renkler = plt.cm.tab10(np.arange(10))[:, 2::-1] * 255      # OpenCV sırası: mavi, yeşil, kırmızı
     k = 0
-    for bl in bloklar:
+    for bl in ayr["bloklar"]:                          # 4. boğumdan bölme (çok küçük parçalar sayılmaz)
         for p in ks.bogumdan_bol((etiket == bl["no"]).astype(np.uint8)):
+            if int(p.sum()) not in bl["parca_alanlari"]:
+                continue
             parcalar[p > 0] = renkler[k % 10]
             k += 1
-
-    sayi, sonuc = ks.ekmek_say(goruntu, bos)           # 5. hepsi bir arada: sayım
 
     resimler = [
         (b, "1) Boş tepsi (kurulumda bir kez çekilir)"),

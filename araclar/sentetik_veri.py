@@ -3,9 +3,9 @@
 Elimizde yalnız beyaz somun fotoğrafları var. Yöntemleri başka ekmek türlerinde denemek için
 bu dosya, gerçek sayısı (ve her ekmeğin maskesi) bilinen yapay tepsi görüntüleri üretir:
 
-- Ekmekler: fotoğraflardan kesilmiş gerçek somunlar (rengi / şekli / çiziği değiştirilerek)
+- Ekmekler: projenin 25 tepsi fotoğrafından (yapay zekâyla üretilmiş) kesilen somunlar (rengi / şekli / çiziği değiştirilerek)
   ve sıfırdan çizilen ekmekler (köy ekmeği, simit, pide, poğaça, baget ...).
-- Arka plan: gerçek tepsi fotoğrafı ya da yapay tahta, metal, kâğıt, koyu tepsi.
+- Arka plan: aynı fotoğraflardaki tepsi ya da yapay tahta, metal, kâğıt, koyu tepsi.
 - Dizilim: ayrık, birbirine değen ya da üst üste binen (yığın).
 - Işık: parlaklık, renk sıcaklığı, yandan gelen ışık, gürültü, bulanıklık.
 
@@ -14,7 +14,7 @@ hataları bulmak için kullanılır. Sonuçlar gerçek fırın fotoğraflarıyla
 
 Kullanım:
     from araclar.sentetik_veri import sahne_uret
-    goruntu, bos, maskeler, turler = sahne_uret(np.random.default_rng(1), tur="koy_ekmegi", adet=6)
+    goruntu, bos, maskeler, turler, bilgi = sahne_uret(np.random.default_rng(1), tur="koy_ekmegi", adet=6)
 """
 
 import glob

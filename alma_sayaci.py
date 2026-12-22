@@ -64,7 +64,7 @@ def _kucuk(kare):
     elif kare.shape[2] == 4:
         kare = cv2.cvtColor(kare, cv2.COLOR_BGRA2BGR)
     h, w = kare.shape[:2]
-    k = cv2.resize(kare, (HAREKET_GENISLIK, int(h * HAREKET_GENISLIK / w)), interpolation=cv2.INTER_AREA)
+    k = cv2.resize(kare, (HAREKET_GENISLIK, max(1, int(h * HAREKET_GENISLIK / w))), interpolation=cv2.INTER_AREA)
     return cv2.GaussianBlur(k.astype(np.float32), (5, 5), 0)
 
 
@@ -160,6 +160,8 @@ class AlmaSayaci:
                         sayılır; daha sonra gelen "eklendi" olur. None: süre sınırı yok."""
         if birim_alan is not None and not (np.isfinite(birim_alan) and birim_alan > 0):
             raise ValueError("birim_alan pozitif bir sayı olmalı: " + str(birim_alan))
+        if firinci_tarafi not in (None, "ust", "alt", "sol", "sag"):
+            raise ValueError("firinci_tarafi ust/alt/sol/sag ya da None olmalı: " + str(firinci_tarafi))
         self._bos_orj = bos
         self.bos = kucult(bos)
         self._bos_kucuk = _kucuk(bos)
@@ -177,7 +179,8 @@ class AlmaSayaci:
         self.olaylar = []                        # (kare_no, tip, adet)
         self.fps = fps
         self.iade_suresi = iade_suresi
-        self._alim_kareleri = []                 # açık alımların kare numaraları (iade süresi için)
+        self._alim_anlari = []                   # açık alımların saniyesi (iade süresi için)
+        self._an = 0.0
         self._kare_no = -1
         self._onceki_gri = None
         self._sakin_sayisi = 0
@@ -329,7 +332,7 @@ class AlmaSayaci:
                 self.alinan += giden
                 self.sayac += giden
                 self._acik_alim += giden
-                self._alim_kareleri += [self._kare_no] * giden
+                self._alim_anlari += [self._an] * giden
                 yeni.append((self._kare_no, "alindi", giden))
             if gelen:
                 self.eklenen += gelen
@@ -347,20 +350,20 @@ class AlmaSayaci:
                 self.alinan += giden
                 self.sayac += giden
                 self._acik_alim += giden
-                self._alim_kareleri += [self._kare_no] * giden
+                self._alim_anlari += [self._an] * giden
                 yeni.append((self._kare_no, "alindi", giden))
             if gelen:
                 if self.iade_suresi is not None:     # süresi geçen alımlar artık geri bırakılamaz
-                    en_eski = self._kare_no - self.iade_suresi * self.fps
-                    self._alim_kareleri = [k for k in self._alim_kareleri if k >= en_eski]
-                    self._acik_alim = len(self._alim_kareleri)
+                    en_eski = self._an - self.iade_suresi
+                    self._alim_anlari = [k for k in self._alim_anlari if k >= en_eski]
+                    self._acik_alim = len(self._alim_anlari)
                 # müşteri ancak daha önce alınmış bir ekmeği geri bırakabilir; fazlası "eklendi"
                 geri = min(gelen, self._acik_alim)
                 if geri:
                     self.birakilan += geri
                     self.sayac -= geri
                     self._acik_alim -= geri
-                    del self._alim_kareleri[-geri:]
+                    del self._alim_anlari[-geri:]
                     yeni.append((self._kare_no, "birakildi", geri))
                 if gelen > geri:
                     self.eklenen += gelen - geri
@@ -398,7 +401,7 @@ class AlmaSayaci:
         return puan
 
     # -- ana işlev ----------------------------------------------------------------------------
-    def kare_isle(self, kare):
+    def kare_isle(self, kare, saniye=None):
         """Bir kare işler, bu karede kesinleşen olayları döndürür."""
         if kare.shape[:2] != self._bos_orj.shape[:2]:
             # boş tepsi fotoğrafı kameradan farklı çözünürlükte çekilmiş: kare boyuna getir
@@ -406,6 +409,8 @@ class AlmaSayaci:
             self.bos = kucult(self._bos_orj)
             self._bos_kucuk = _kucuk(self._bos_orj)
         self._kare_no += 1
+        # iade süresi: canlı kamerada gerçek saat verilir (kare hızı düşebilir), videoda kareden hesaplanır
+        self._an = saniye if saniye is not None else self._kare_no / self.fps
         gri = _kucuk(kare)
         if self._onceki_gri is None:
             self._onceki_gri = gri
@@ -564,7 +569,7 @@ if __name__ == "__main__":
     ap.add_argument("--video", default="0", help="video dosyası ya da kamera numarası (varsayılan 0)")
     ap.add_argument("--baslangic", type=int, help="açılışta tepsideki ekmek sayısı")
     ap.add_argument("--birim-alan", type=float, help="bir ekmeğin alanı (klasik_sayim.birim_alan_olc)")
-    ap.add_argument("--firinci", default="ust", help="fırıncının kolunun girdiği kenar: ust/alt/sol/sag/yok")
+    ap.add_argument("--firinci", default="ust", choices=["ust", "alt", "sol", "sag", "yok"], help="fırıncının kolunun girdiği kenar: ust/alt/sol/sag/yok")
     ap.add_argument("--iade-suresi", type=float, help="geri bırakma en çok kaç saniye sonra olabilir")
     ap.add_argument("--hiz", type=float, default=5, help="saniyede işlenecek kare (varsayılan 5)")
     ap.add_argument("--goster", action="store_true", help="pencerede göster (q: çık)")
