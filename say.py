@@ -35,7 +35,7 @@ def yolo_say(goruntu, model_yolu=MODEL, esik=0.4):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Fotoğraftaki ekmekleri sayar.")
     ap.add_argument("foto", help="sayılacak fotoğraf")
-    ap.add_argument("--bos", help="boş tepsi fotoğrafı (verilirse klasik yöntemle de sayılır)")
+    ap.add_argument("--bos", help="boş tepsi fotoğrafı (verilirse kendi ağımız ve klasik yöntemle de sayılır)")
     ap.add_argument("--esik", type=float, default=0.4, help="YOLO güven eşiği (varsayılan 0.4)")
     ap.add_argument("--hizalama-yok", action="store_false", dest="hizala",
                     help="boş tepsiyi fotoğrafa oturtma (sabit kamerada gerekmez); varsayılan: oturtulur")

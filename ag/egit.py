@@ -44,9 +44,13 @@ def egit(
     if os.path.abspath(gelistirme_klasoru) == os.path.abspath(VARSAYILAN_TEST_KLASORU):
         raise ValueError("Geliştirme seti olarak test seti verilemez: " + gelistirme_klasoru)
     ek_veri, ek_gelistirme = ek_veri or [], ek_gelistirme or []
-    ortak = {os.path.abspath(k) for k in ek_veri} & {os.path.abspath(k) for k in ek_gelistirme}
+    # eğitimde görülen sahne geliştirme setinde olursa en iyi tur yanlış seçilir (Windows'ta A ve a aynı klasördür)
+    egitim_yollari, gelistirme_yollari = (
+        {os.path.normcase(os.path.realpath(k)) for k in klasorler}
+        for klasorler in ([veri_klasoru] + ek_veri, [gelistirme_klasoru] + ek_gelistirme))
+    ortak = egitim_yollari & gelistirme_yollari
     if ortak:
-        raise ValueError("Ek eğitim ve ek geliştirme seti aynı klasör olamaz: " + ", ".join(ortak))
+        raise ValueError("Eğitim ve geliştirme seti aynı klasör olamaz: " + ", ".join(ortak))
     torch.manual_seed(tohum)
     np.random.seed(tohum)
     cihaz = "cuda" if torch.cuda.is_available() else "cpu"

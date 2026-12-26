@@ -139,6 +139,7 @@ if __name__ == "__main__":
             continue
         bolgeler.append(yeni)
     cv2.destroyAllWindows()
-    denetle(bolgeler, foto.shape[1], foto.shape[0])
+    if not bolgeler:
+        raise SystemExit("Tepsi seçilmedi, dosya yazılmadı.")
     bolgeleri_yaz(a.kayit, bolgeler)
     print(f"{len(bolgeler)} bölge yazıldı: {a.kayit}")

@@ -19,7 +19,8 @@ Bu dosyadaki yöntem ekmeğin rengine ya da çiziğine bakmaz:
      bırakır. Blok, boğumları birleştiren çizgilerden kesilerek dışbükey parçalara ayrılır.
      Bu yöntem bir ekmeğin alanını bilmeye ihtiyaç duymaz (karışık tepsilerde de çalışır).
    - Bir ekmeğin alanı biliniyorsa ayrıca alan / bir ekmeğin alanı hesaplanır (üst üste binen
-     ekmeklerde boğum görünmeyebilir); parça sayısı ile bundan büyük olanı alınır.
+     ekmeklerde boğum görünmeyebilir). Parçaların hepsi tek ekmek boyundaysa parça sayısı, değilse
+     ikisinden büyük olanı alınır (blok_say).
    "Bir ekmeğin alanı" ekmek türüne göre değişir (poğaça küçük, pide büyük). Kurulumda her tür
    için bir kez ölçülür: birim_alan_olc(). Bilinmiyorsa yalnız parça sayısı kullanılır.
 
@@ -296,7 +297,7 @@ def _serit_esigi(rf, serit, kirli=None):
 
 
 def ekmek_maskesi(goruntu, bos_eslenmis, kenar_bos=True, kirli=None):
-    """Ekmek olan yerler 255, olmayan yerler 0. Ayrıca birleşik fark skorunu da döndürür.
+    """Ekmek olan yerler 255, olmayan yerler 0. Ayrıca skoru (renk farkı / eşik) da döndürür.
     kenar_bos=False ise eşikler kenar şeridi yerine boş fotoğrafa en çok benzeyen %30'luk
     kısımdan öğrenilir ve kenar şeridi silinmez. kirli verilirse eşik yalnız şeridin temiz
     pikselinden öğrenilir; verilmezse sonuç eskisiyle aynıdır."""

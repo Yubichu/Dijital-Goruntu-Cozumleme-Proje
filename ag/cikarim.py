@@ -24,7 +24,7 @@ def haritalari_uret(model, girdiler: torch.Tensor, ayna: bool = True) -> np.ndar
     """(B, 6, 256, 384) girdiler için (B, 64, 96) yoğunluk haritaları.
 
     ayna=True: ağ her fotoğrafa iki kez bakar (düz ve soldan sağa çevrilmiş). İkinci harita geri
-    çevrilip ikisinin ortalaması alınır; iki bakışın farklı küçük hataları birbirini azaltır."""
+    çevrilip ikisinin ortalaması alınır; iki bakışın farklı küçük hataları birbirini azaltabilir."""
     with torch.no_grad():
         harita = model(girdiler)
         if ayna:

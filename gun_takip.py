@@ -1,6 +1,7 @@
 """Gün boyu tepsi bölgelerini izler; ekmek hareketlerini olay_defteri biçiminde CSV'ye yazar."""
 
 import argparse
+import itertools
 import os
 import sys
 import time
@@ -20,7 +21,7 @@ def _zaman(baslangic, saniye):
 
 
 def _kapanis_yaz(sayaclar, bolgeler, baslangic, hiz, defter, canli):
-    """Her bölgenin son durgun karesini klasik sayımla yeniden sayıp kapanis satırı yazar."""
+    """Her bölgenin son güvenilen ekmek maskesindeki ekmekleri sayıp kapanis satırı yazar."""
     son = max(0, max((s._kare_no for s in sayaclar), default=0))
     zaman = _zaman(datetime.now(), 0) if canli else _zaman(baslangic, son / hiz)
     satirlar = []
@@ -58,16 +59,20 @@ def isle(kareler, bos, bolgeler, baslangic_zamani, hiz, iade_suresi, defter, can
                            firinci_tarafi=b.get("firinci_tarafi"), fps=hiz, iade_suresi=iade_suresi)
                 for b in bolgeler]
 
+    kareler = iter(kareler)
+    ilk = next(kareler, None)
+    # açılış satırı yazılmadan önce bakılır: yanlış fotoğrafla başlatılan deneme deftere iz bırakmasın
+    if ilk is not None and ilk.shape[:2] != bos.shape[:2]:
+        raise SystemExit(f"kamera görüntüsü {ilk.shape[1]}x{ilk.shape[0]}, boş tepsi fotoğrafı "
+                         f"{bos.shape[1]}x{bos.shape[0]}: boş tepsiyi aynı kameradan, aynı çözünürlükte çekin")
+
     # Gün başı: her bölgenin açılış stoğu
     acilis_zamani = _zaman(datetime.now(), 0) if canli else _zaman(baslangic_zamani, 0)
     olay_defteri.ekle(defter, [{"zaman": acilis_zamani, "bolge": b["ad"],
                                 "tur": b["tur"], "olay": "acilis", "adet": b["baslangic"]}
                                for b in bolgeler])
     try:
-        for kare in kareler:
-            if kare.shape[:2] != bos.shape[:2]:
-                raise SystemExit(f"kamera görüntüsü {kare.shape[1]}x{kare.shape[0]}, boş tepsi fotoğrafı "
-                                 f"{bos.shape[1]}x{bos.shape[0]}: boş tepsiyi aynı kameradan, aynı çözünürlükte çekin")
+        for kare in itertools.chain([] if ilk is None else [ilk], kareler):
             for sayac, bolge in zip(sayaclar, bolgeler):
                 onceki_uyari = sayac.uyari
                 for kare_no, tip, adet in sayac.kare_isle(kirp(kare, bolge["roi"]),
@@ -134,13 +139,16 @@ if __name__ == "__main__":
     bos = klasik_sayim.goruntu_oku(a.bos)
     if bos is None:
         raise SystemExit("boş tepsi fotoğrafı okunamadı: " + a.bos)
-    if a.hiz <= 0:
+    if not 0 < a.hiz < float("inf"):
         raise SystemExit("--hiz sıfırdan büyük olmalı")
     try:
         bolgeler = bolgeleri_oku(a.bolgeler)
     except (OSError, ValueError) as e:
         raise SystemExit(str(e))
-    baslangic = datetime.fromisoformat(a.zaman) if a.zaman else datetime.now()
+    try:
+        baslangic = datetime.fromisoformat(a.zaman) if a.zaman else datetime.now()
+    except ValueError:
+        raise SystemExit("--zaman 2026-12-20T07:00:00 biçiminde olmalı: " + a.zaman)
     kaynak = int(a.video) if a.video.isdigit() else a.video
     if a.zaman and isinstance(kaynak, int):
         raise SystemExit("--zaman yalnız video dosyası içindir; canlı kamerada bilgisayarın saati kullanılır")

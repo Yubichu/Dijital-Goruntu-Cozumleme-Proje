@@ -34,7 +34,8 @@ def gunluk_ozet(satirlar, gun, kapanis_saati="20:00"):
             if s["olay"] != "acilis":
                 o["toplanan"] += adet if s["olay"] in ("satis", "fire") else -adet
                 continue
-            if s["bolge"] in o["bolgeler"]:    # kapanıştan sonra yeniden açıldı: kapanıştaki stok kalır
+            # kapanıştan sonra yeniden açıldı (türü değişmiş de olabilir): kapanıştaki stok kalır
+            if any(s["bolge"] in t["bolgeler"] for t in sonuc.values()):
                 continue
         if s["olay"] == "acilis":              # tepside artık bu tür var: başka türün stoğundan çıkar
             for diger in sonuc.values():

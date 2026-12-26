@@ -10,14 +10,14 @@ Pencerede tuşlar:
     b : şu anki kareyi "boş tepsi" olarak kaydet ve kendi yoğunluk ağımızla saymaya başla
     a : kendi ağımız <-> klasik yöntem (ikisi de boş tepsi ister)
     m : YOLO <-> klasik (YOLO boş tepsi istemez; program onunla açılır)
-    k : bir ekmeğin boyunu ölç (klasik yöntem; isteğe bağlı ama yapışık ekmekleri daha iyi sayar)
+    k : bir ekmeğin boyunu ölç (yalnız klasik yöntem açıkken; isteğe bağlı ama yapışık ekmekleri daha iyi sayar)
     r : tepsi sınırını (ROI) seç; seçim boş bırakılırsa tüm kare sayılır
     s : ekrandaki görüntüyü dosyaya kaydet
     q : çık (Esc ya da pencerenin X düğmesi de olur)
 
 Kendi ağımız (ana yöntem) ve klasik yöntem boş tepsiyle karşılaştırarak saydığı için kamera
 sabit durmalı: önce tepsi boşken "b"ye basın, sonra ekmekleri koyun.
-Klasik yöntemde daha iyi sayım için: "b"den sonra tepsiye birbirine DEĞMEYEN birkaç ekmek koyup "k"ya basın;
+Klasik yöntemde ("a" ile geçilir) daha iyi sayım için: "b"den sonra tepsiye birbirine DEĞMEYEN birkaç ekmek koyup "k"ya basın;
 bir ekmeğin alanı ölçülür ve yapışık/üst üste ekmekler bu alana göre de sayılır.
 
 Tepsi sınırı: sayım yalnız seçilen dikdörtgenin içinde yapılır (el, kol ve müşteri
@@ -106,6 +106,14 @@ def roi_kirp(goruntu, roi):
     return goruntu[y:min(y + bh, h), x:min(x + bw, w)]
 
 
+def roi_uygun(roi, boy, en):
+    """Dikdörtgenin görüntü içinde kalan kısmı tepsi olabilecek boyda mı? (Çok ince seçim 800 piksel
+    genişliğe büyütülünce devasa bir görüntü olur ve program kilitlenir.)"""
+    x, y, w, h = roi
+    w, h = min(x + w, en) - max(0, x), min(y + h, boy) - max(0, y)
+    return min(w, h) >= 20 and max(w, h) <= 20 * min(w, h)
+
+
 def roi_coz(metin):
     """'x,y,w,h' metnini dört sayıya çevirir."""
     try:
@@ -145,15 +153,19 @@ if __name__ == "__main__":
     son_cizim = None                # klasik yöntemin ya da ağın son çizimi (görüntü sakin kaldıkça gösterilir)
     kayit_no = 0
 
+    kare_no = 0
     while True:
         tamam, kare = kamera.read()
         if not tamam:
+            if kare_no == 0 or isinstance(kaynak, int):      # video dosyasının sonu değil
+                print("Kameradan görüntü gelmiyor (başka bir program kullanıyor olabilir):", a.kaynak)
             break
+        kare_no += 1
         if bos is not None and bos.shape != kare.shape:
             bos = cv2.resize(bos, (kare.shape[1], kare.shape[0]))   # dosyadan gelen boş tepsi
 
-        if roi is not None and roi_kirp(kare, roi).size == 0:
-            print("Tepsi sınırı görüntünün dışında kaldı, tüm kare kullanılıyor:", roi)
+        if roi is not None and not roi_uygun(roi, *kare.shape[:2]):
+            print("Tepsi sınırı görüntünün dışında ya da çok ince, tüm kare kullanılıyor:", roi)
             roi = None
         kare_roi = roi_kirp(kare, roi)
         hareket_var = False
@@ -196,8 +208,8 @@ if __name__ == "__main__":
             cizim = kare.copy()
             x, y = max(0, roi[0]), max(0, roi[1])
             ch, cw = cizim_roi.shape[:2]
-            cv2.rectangle(cizim, (x, y), (x + cw, y + ch), (255, 255, 0), 2)
             cizim[y:y + ch, x:x + cw] = cizim_roi
+            cv2.rectangle(cizim, (x, y), (x + cw, y + ch), (255, 255, 0), 2)
 
         cv2.rectangle(cizim, (0, 0), (cizim.shape[1], 85), (0, 0, 0), -1)   # yazılar için siyah şerit
         goster = int(np.median(son_sayilar)) if son_sayilar else None
@@ -211,11 +223,13 @@ if __name__ == "__main__":
 
         cv2.imshow("Ekmek sayaci", cizim)
         tus = cv2.waitKey(1) & 0xFF
+        if ord("A") <= tus <= ord("Z"):              # Caps Lock açıkken de tuşlar çalışsın
+            tus += 32
         try:                                         # pencerenin X'ine basıldıysa pencere görünmez olur
             kapandi = cv2.getWindowProperty("Ekmek sayaci", cv2.WND_PROP_VISIBLE) < 1
         except cv2.error:
             kapandi = True
-        if tus in (ord("q"), ord("Q"), 27) or kapandi:
+        if tus in (ord("q"), 27) or kapandi:
             break
         if tus == ord("m"):
             yontem = "Klasik" if yontem == "YOLO" else "YOLO"
@@ -235,7 +249,10 @@ if __name__ == "__main__":
             kilit.sifirla()
             onceki_sakin = False
             print("Bos tepsi kaydedildi, yontem:", yontem)
-        if tus == ord("k") and bos is not None:
+        if tus == ord("k") and (yontem != "Klasik" or bos is None or son_cizim is None):
+            # ölçü ekranda görünen klasik sayıdan alınır: başka yöntem açıkken ya da hareket varken ölçülmez
+            print("k: once 'b' ile bos tepsiyi kaydedin, 'a' ile klasik yonteme gecin, goruntu sakinken basin")
+        elif tus == ord("k"):
             # tepsideki ekmekler birbirine değmiyorsa her ayrı leke bir ekmektir. Alan, sayımın
             # kullandığı lekelerden ölçülür (küçük gürültü parçaları ikisinde de dışarıda kalır).
             adet, _, ayr = klasik_sayim.ekmek_say(kare_roi, roi_kirp(bos, roi), ayrinti=True)
@@ -252,6 +269,9 @@ if __name__ == "__main__":
                 pass
             x, y, w, h = [int(v) for v in secim]
             roi = (x, y, w, h) if w > 0 and h > 0 else None
+            if roi is not None and not roi_uygun(roi, *kare.shape[:2]):
+                print("Secim cok ince ya da kucuk, tum kare kullaniliyor")
+                roi = None
             birim_alan = None
             son_sayilar.clear()
             kilit.sifirla()

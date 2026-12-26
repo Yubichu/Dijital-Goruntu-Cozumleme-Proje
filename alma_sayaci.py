@@ -10,7 +10,7 @@ Nasıl çalışır (sabit, tepsiye bakan kamera):
 1. Hareket takibi: art arda iki kare arasındaki renk farkı. Fark yoksa sahne SAKİN, varsa HAREKETLİ.
    (Fark parlaklığa bölünerek göreli ölçülür; böylece ışık titremesi hareket sanılmaz.)
 2. Sahne her SAKİN hale geldiğinde (el tepsiden çıkmış demektir) o karenin ekmek maskesi
-   çıkarılır (klasik_sayim.ekmek_maskesi: boş tepsi fotoğrafıyla fark) ve bir önceki SAKİN
+   çıkarılır (klasik_sayim.temiz_maske: boş tepsi fotoğrafıyla fark) ve bir önceki SAKİN
    kareninkiyle karşılaştırılır:
        önce ekmek olup şimdi olmayan yerler -> alınan ekmekler   (alan / bir ekmeğin alanı)
        önce olmayıp şimdi ekmek olan yerler -> bırakılan / eklenen ekmekler
@@ -21,13 +21,14 @@ Nasıl çalışır (sabit, tepsiye bakan kamera):
    değişim; ekmek alınıp konmasından gelen kalıcı değişim çıkarılır):
        fırıncı tarafı -> gelen ekmekler "eklendi", giden ekmekler "firinci_aldi" (satış değil)
        müşteri tarafı -> giden ekmekler "alindi" (+1), gelenler "birakildi" (-1)
-       iki taraftan da kol girdiyse (iki olay birleşti) -> giden "alindi", gelen "eklendi"
+       iki taraftan da kol girdiyse (iki olay birleşti, fırıncı tarafı daha belirgin)
+           -> giden "alindi", gelen "eklendi"
    Taraf bilinmiyorsa (firinci_tarafi=None ya da kol görülemedi): 3 ve daha fazla ekmek birden
    geldiyse fırıncı, daha azsa ve önceden alınmış ekmek varsa müşteri geri bırakmıştır.
 4. Kendi kendine kalibrasyon: tek ekmeklik olaylarda ölçülen alanlarla bir ekmeğin alanı
    güncellenir.
 5. El kenara değerek tepside durursa (sahne durgun ama kol hâlâ içeride) karşılaştırma yapılmaz,
-   kolun çıkması beklenir (en çok 2 saniye).
+   kolun çıkması beklenir (en çok 10 kare: saniyede 5 karede 2 saniye).
 
 Arka arkaya birkaç sıra dizilen raflar için 'serit' modu: bkz. SeritSayaci.
 
@@ -52,7 +53,7 @@ SAKIN_KARE = 3              # bu kadar kare art arda hareketsizse sahne SAKİN
 GENEL_DEGISIM = 0.06        # bir karede piksellerin bu oranından fazlası değiştiyse ışık sıçraması
 TARAF_BANDI = 0.08          # kolun girdiği tarafa bakılan bant: görüntü kenarından içeri bu oranda
 KENAR_ESIGI = 0.02          # kenar şeridinin bu oranı değiştiyse kol oradan giriyor
-EL_BEKLEME = 10             # kol kenarda görünse de bu kadar kare (2 s) kıpırtı yoksa beklemeyi bırak
+EL_BEKLEME = 10             # kol kenarda görünse de bu kadar kare (5 kare/s'de 2 s) kıpırtı yoksa beklemeyi bırak
 FIRINCI_ADET = 3            # bir seferde bu kadar ve daha çok ekmek geldiyse fırıncı ekledi
 ACILIS_ESIGI = 30.0         # açılışta maske eşiği bunu geçerse ekmekler eksik görünüyor olabilir
 

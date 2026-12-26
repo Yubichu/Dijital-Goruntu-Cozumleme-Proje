@@ -150,7 +150,7 @@ Kendi ağımızda ve klasik yöntemde kamera sabit durmalı:
 2. `r` ile tepsinin dikdörtgeni seçilir: sayım yalnız bu dikdörtgenin içinde yapılır, el, kol ve arkadaki
    insanlar sayılmaz. Dikdörtgen tepsinin **kenarını (çerçevesini) de içine alacak** biçimde biraz geniş
    seçilmeli: klasik yöntem görüntünün kenar şeridini "boş" kabul edip eşiği oradan öğrenir.
-3. İsteğe bağlı, yalnız klasik yöntem için: birbirine değmeyen birkaç ekmek koyup `k`'ya basılır (bir ekmeğin alanı ölçülür; yapışık ve
+3. İsteğe bağlı, yalnız klasik yöntem için: `a` ile klasiğe geçilir, birbirine değmeyen birkaç ekmek koyup `k`'ya basılır (bir ekmeğin alanı ölçülür; yapışık ve
    üst üste ekmekler daha iyi sayılır).
 4. Ekmekler konur. **Hareketsizlik kilidi** (YOLO'da yok, o her karede sayar): görüntüde hareket varken sayı yenilenmez ("hareket var,
    bekleniyor"); görüntü yarım saniye kadar sakin kalınca yeniden sayılır.
@@ -173,8 +173,8 @@ Hazır boş tepsi fotoğrafı ve tepsi sınırı komut satırından da verilebil
   aynı ekmek kesitleri ve arka plan türleri). Bu yüzden buradaki sonuçlar gerçek fırın için **iyimserdir**;
   "ağ YOLO kadar doğru" yalnız bu yapay sahneler için söylenebilir.
 - "Kalibreli": kurulumda birbirine değmeyen birkaç ekmekten bir ekmeğin alanı ölçüldü (`birim_alan_olc`,
-  kamerada `k` tuşu); yapışık ekmekler alandan da sayılabilir. `k` tuşu ekmek adedini kendi sayımından alır:
-  ekranda doğru sayı görünürken basılmalı.
+  kamerada `k` tuşu); yapışık ekmekler alandan da sayılabilir. `k` tuşu ekmek adedini klasik yöntemin
+  sayımından alır: klasik yöntem açıkken (`a`), ekranda doğru sayı görünürken basılmalı.
 - 210 sahnenin hepsinde 1-12 ekmek var; boş tepsi yok. "Yığın" sahnelerinin 7'si, "değen" sahnelerinin 3'ü tek ekmekli.
 - ¹ Eski yöntemin eşikleri bu 25 fotoğrafa bakılarak ayarlandı. İki dosya aynı görüntüdür (`raf_10.jpg` ve
   `zaman/saat_07_10.jpg`), yani 24 farklı fotoğraf var.
