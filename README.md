@@ -158,6 +158,24 @@ Kendi ağımızda ve klasik yöntemde kamera sabit durmalı:
 Hazır boş tepsi fotoğrafı ve tepsi sınırı komut satırından da verilebilir:
 `python kamera.py --bos bos.jpg --roi 100,80,500,350` (x, y, genişlik, yükseklik).
 
+### Telefonun kamerasıyla ve gösterim için
+
+Telefon (Android, "IP Webcam" uygulaması) kamera olarak kullanılabilir. Bilgisayar telefonun mobil erişim
+noktasına bağlanır, uygulamada "Start server" seçilir:
+
+```
+python gosterim/telefon_kamera.py
+```
+
+Solda tepsi fotoğrafı, sağda telefonun gördüğü açılır. Telefon tepsi fotoğrafına bakarken `r` ile tepsi seçilir,
+`b` ile boş tepsi kaydedilir; `1`, `2`, `3` ekmekli tepsileri gösterir (6, 12 ve 3 ekmek), `0` boş tepsiye döner.
+
+```
+python -m araclar.cok_tepsi_video deneme --tohum 1 --olay 10    # yapay gün videosu (bir dakika kadar sürer)
+python gosterim/satis_goster.py deneme                          # satışları pencerede canlı sayar
+python gosterim/gun_sonu.py                                     # örnek defterden gün sonu sayfası
+```
+
 ## Sonuçlar (özet)
 
 | Test | Eski yöntem (01-05) | Klasik (06) | Hazır model, YOLO (07) | **Kendi ağımız (09)** |
@@ -236,6 +254,7 @@ Ayrıntılar ve zayıf yanlar her notebook'un sonundaki "Özet" bölümünde.
   ```
   python alma_sayaci.py --bos bos_tepsi.jpg --video video.mp4 --baslangic 12 --goster
   ```
+- `gosterim/`: telefon kamerası, satış videosu ve gün sonu sayfası (yukarıda). [`resimler/`](resimler): örnek resimler.
 - `araclar/`: test için yapay sahne, video ve raf üreticileri, değerlendirme yardımcıları, YOLO veri hazırlığı
   (`kesit_cikar.py`: gerçek fotoğraflardan GrabCut ile ekmek kesme, `yigin_uret.py`: kalabalık yığın ve raf sahneleri,
   cam yansıması, `video_olc.py`: etiketli videoda yöntemleri ölçme, `lvis_ekmek.py`: LVIS'ten eksiksiz etiketli gerçek ekmek fotoğrafları).
@@ -252,7 +271,8 @@ YOLO (07) ayrıca gerçek fotoğraflarda (Open Images, LVIS) ölçüldü.
 Hepsi fırının kendi kamerasıyla yeniden doğrulanmalı.
 
 Ağımızın bilinen sınırları: tepsiyi boydan boya kaplayan tek ekmeği ikiye bölmeye yatkın (evdeki fotoğraflarda 1 diyor ama
-harita toplamı 1,17 ve 1,25). Girdi 384×256'ya (3:2)
+harita toplamı 1,17 ve 1,25). İnternetten alınan, üstünde derin yarık olan tek bir ekmek
+fotoğrafında da 2 dedi (YOLO 1). Girdi 384×256'ya (3:2)
 getirilir (dikey fotoğraf önce döndürülür); ekmekler yarı boyda görününce doğruluk düşüyor (210 yapay sahnede 208 yerine 184).
 Boş tepsi girdisinden az yararlanıyor: yerine siyah görüntü verilince 210 sahnenin 200'ü, videodaki 66 karenin
 64'ü yine doğru. Yani ekmeği asıl fotoğrafın kendisinden tanıyor.
