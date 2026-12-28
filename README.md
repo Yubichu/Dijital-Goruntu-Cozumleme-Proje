@@ -169,6 +169,8 @@ python gosterim/telefon_kamera.py
 
 Solda tepsi fotoğrafı, sağda telefonun gördüğü açılır. Telefon tepsi fotoğrafına bakarken `r` ile tepsi seçilir,
 `b` ile boş tepsi kaydedilir; `1`, `2`, `3` ekmekli tepsileri gösterir (6, 12 ve 3 ekmek), `0` boş tepsiye döner.
+`1` açıkken `x` fotoğraftan bir ekmek siler (müşteri almış gibi). Kameranın saydığı 6'dan 5'e inince ekranda
+"Satilan: 1" yazar. Bu basit bir sayı farkıdır; eli izleyen asıl satış takibi `alma_sayaci.py`'dedir.
 
 ```
 python -m araclar.cok_tepsi_video deneme --tohum 1 --olay 10    # yapay gün videosu (bir dakika kadar sürer)

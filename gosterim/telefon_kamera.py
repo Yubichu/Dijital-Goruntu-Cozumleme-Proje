@@ -3,6 +3,8 @@
 Bilgisayar telefonun mobil erişim noktasına bağlanır (ya da USB ile internet paylaşımı açılır).
 Adres kendiliğinden bulunur. Sayımı projedeki kamera.py yapar; bu dosya yalnız görüntüyü telefondan
 getirir ve ekranın sol yarısında tepsi fotoğraflarını gösterir (0: boş tepsi, 1-3: ekmekli tepsiler).
+x: müşteri bir ekmek almış gibi fotoğraftan bir ekmek siler. Alttaki "Satilan" sayısı tuştan değil,
+kameranın gördüğü sayının azalmasından bulunur (6 iken 5 görürse 1 satış).
 
     python gosterim/telefon_kamera.py [telefonun adresi, ör. 192.168.43.1]
 """
@@ -88,10 +90,84 @@ EN, BOY = ekran()
 yerlesti = False
 
 
-def tepsi_goster(i):
+def lekeler(foto, bos):
+    """Fotoğrafta boş tepsiden farklı olan ayrı parçalar (ekmekler), soldan sağa."""
+    fark = cv2.GaussianBlur(cv2.absdiff(foto, bos), (5, 5), 0).max(axis=2)
+    maske = cv2.morphologyEx((fark > 70).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    n, etiket, bilgi, _ = cv2.connectedComponentsWithStats(maske)
+    buyuk = [i for i in range(1, n) if bilgi[i, cv2.CC_STAT_AREA] > maske.size * 0.004]
+    return [cv2.dilate((etiket == i).astype(np.uint8), np.ones((41, 41), np.uint8)) for i in
+            sorted(buyuk, key=lambda i: bilgi[i, cv2.CC_STAT_LEFT])]
+
+
+def ekmeksiz(foto, bos, parcalar):
+    """Boş tepsiyi bu fotoğrafın ışığına uydurur (silinen ekmeğin yerinde leke kalmasın)."""
+    disari = np.ones(foto.shape[:2], np.float32)
+    for p in parcalar:
+        disari[p > 0] = 0
+    disari = disari[..., None]
+    yumusat = lambda a: cv2.GaussianBlur(a, (0, 0), 40)
+    oran = (yumusat(foto * disari) + 1e-3) / (yumusat(bos * disari) + 1e-3)
+    return np.clip(bos * oran, 0, 255).astype(np.uint8)
+
+
+class Satis:
+    """Kameranın ekrana yazdığı sayıyı izler; sayı azalınca aradaki fark kadar satış yazar."""
+    def __init__(self):
+        self.yeni_tepsi()
+
+    def yeni_tepsi(self):
+        self.son, self.satilan, self.basla = None, 0, time.time() + 3    # yeni tepsinin sayılması beklenir
+
+    def gordu(self, sayi):
+        if time.time() < self.basla or sayi == self.son:
+            return
+        if self.son is not None and sayi < self.son:
+            self.satilan += self.son - sayi
+            print(time.strftime("%H:%M:%S"), "satis:", self.son - sayi, "| tepside kalan:", sayi)
+        self.son = sayi
+        tepsi_goster()
+
+
+satis, tepsi, zemin, kalan_leke = Satis(), FOTO[0].copy(), FOTO[0], []
+gercek_yaz = cv2.putText
+
+
+def yazi_izle(goruntu, metin, *a, **k):
+    """kamera.py'nin yazdığı "Ag - ekmek sayisi: 6" satırındaki sayıyı alır."""
+    m = re.fullmatch(r"Ag - ekmek sayisi: (\d+)", metin)
+    if m:
+        satis.gordu(int(m.group(1)))
+    return gercek_yaz(goruntu, metin, *a, **k)
+
+
+def tepsi_goster(i=None):
+    """i verilirse o tepsiye geçer; altında kameranın saydığı ve satılan yazar."""
+    global tepsi, zemin, kalan_leke
+    if i is not None:
+        tepsi = FOTO[i].copy()
+        kalan_leke = lekeler(tepsi, FOTO[0]) if i == 1 else []
+        if kalan_leke:
+            zemin = ekmeksiz(tepsi, FOTO[0], kalan_leke)
+        satis.yeni_tepsi()
     w = EN // 2 - 20
-    cv2.imshow("Tepsi", cv2.resize(FOTO[i], (w, FOTO[i].shape[0] * w // FOTO[i].shape[1]), interpolation=cv2.INTER_AREA))
+    serit = np.full((70, w, 3), 32, np.uint8)
+    sayi = "-" if satis.son is None else satis.son
+    gercek_yaz(serit, f"Kamera: {sayi}    Satilan: {satis.satilan}", (16, 47), cv2.FONT_HERSHEY_SIMPLEX, 1.1,
+               (90, 210, 120), 2, cv2.LINE_AA)
+    resim = cv2.resize(tepsi, (w, tepsi.shape[0] * w // tepsi.shape[1]), interpolation=cv2.INTER_AREA)
+    cv2.imshow("Tepsi", np.vstack([resim, serit]))
     cv2.moveWindow("Tepsi", 0, max(0, BOY // 2 - w // 3 - 40))
+
+
+def ekmek_al():
+    """Karışık tepsiden (1) sıradaki ekmeği siler, yerine tepsinin zeminini koyar."""
+    if satis.son is None or not kalan_leke:
+        print("Once 1'e bas, sayi gelsin, sonra x.")
+        return
+    m = kalan_leke.pop(0) > 0
+    tepsi[m] = zemin[m]
+    tepsi_goster()
 
 
 def bekle(ms):
@@ -103,6 +179,9 @@ def bekle(ms):
         yerlesti = True
     if ord("0") <= (t & 0xFF) <= ord("3"):
         tepsi_goster((t & 0xFF) - ord("0"))
+        return -1
+    if (t & 0xFF) in (ord("x"), ord("X")):
+        ekmek_al()
         return -1
     return t
 
@@ -116,6 +195,7 @@ if __name__ == "__main__":
     adres = f"http://{ip}:{KAPI}/video"
     cv2.VideoCapture = lambda kaynak, *a: SonKare(kaynak)
     cv2.waitKey = bekle
+    cv2.putText = yazi_izle
     os.chdir(PROJE)
     sys.path.insert(0, PROJE)
     sys.argv = ["kamera.py", "--kaynak", adres]
